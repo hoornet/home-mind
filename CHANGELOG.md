@@ -2,6 +2,13 @@
 
 All notable changes to Home Mind are documented here.
 
+## [0.22.2] - 2026-12-05
+
+### Changed (package.json)
+- **Updated libraries for Anthropic, Home Assistant and the conversation history.** With `LLM_PROVIDER=anthropic`, requests use Anthropic's API version 2026-10-21 and send your key in the `Authorization` header. Anthropic accepts it; if you send Anthropic requests through your own proxy with `ANTHROPIC_BASE_URL`, check that it passes `Authorization` on. Running the server yourself now needs Node.js 22.19 or newer; the add-on and the Docker image already use Node 24.
+
+No configuration change.
+
 ## [0.22.1] - 2026-11-20
 
 ### Fixed (index.ts, api/listen.ts)
