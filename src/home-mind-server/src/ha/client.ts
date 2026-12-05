@@ -1,4 +1,5 @@
 import type { Config } from "../config.js";
+import type { Agent as UndiciAgent } from "undici";
 import {
   AssistExposure,
   exposureUnavailableMessage,
@@ -173,6 +174,8 @@ export class HomeAssistantClient {
   private baseUrl: string;
   private token: string;
   private skipTlsVerify: boolean;
+  /** Created on first use, then reused, for HTTPS without certificate checks. */
+  private insecureAgent?: UndiciAgent;
 
   // Cache settings
   private cacheTTL: number = 10000; // 10 seconds default
@@ -292,6 +295,26 @@ export class HomeAssistantClient {
     this.entityCache.clear();
   }
 
+  /**
+   * Sends one request to Home Assistant. With certificate checks off on HTTPS
+   * (self-signed certificates), the request goes through the undici package's
+   * own fetch. Its Agent cannot be handed to Node's built-in fetch: Node
+   * bundles its own undici, of another major version (Node 24 has 7, the
+   * package is 8), and its fetch rejects the Agent with UND_ERR_INVALID_ARG.
+   */
+  private async send(url: string, init: RequestInit): Promise<Response> {
+    if (this.skipTlsVerify && url.startsWith("https://")) {
+      const { Agent, fetch: undiciFetch } = await import("undici");
+      this.insecureAgent ??= new Agent({ connect: { rejectUnauthorized: false } });
+      const response = await undiciFetch(url, {
+        ...(init as Parameters<typeof undiciFetch>[1]),
+        dispatcher: this.insecureAgent,
+      });
+      return response as unknown as Response;
+    }
+    return fetch(url, init);
+  }
+
   private async fetch<T>(
     endpoint: string,
     options: RequestInit = {}
@@ -307,15 +330,7 @@ export class HomeAssistantClient {
       },
     };
 
-    // Handle self-signed certificates
-    if (this.skipTlsVerify && url.startsWith("https://")) {
-      const { Agent } = await import("undici");
-      (fetchOptions as any).dispatcher = new Agent({
-        connect: { rejectUnauthorized: false },
-      });
-    }
-
-    const response = await fetch(url, fetchOptions);
+    const response = await this.send(url, fetchOptions);
 
     if (!response.ok) {
       const text = await response.text();
@@ -340,14 +355,7 @@ export class HomeAssistantClient {
       },
     };
 
-    if (this.skipTlsVerify && url.startsWith("https://")) {
-      const { Agent } = await import("undici");
-      (fetchOptions as any).dispatcher = new Agent({
-        connect: { rejectUnauthorized: false },
-      });
-    }
-
-    const response = await fetch(url, fetchOptions);
+    const response = await this.send(url, fetchOptions);
 
     if (!response.ok) {
       const text = await response.text();
