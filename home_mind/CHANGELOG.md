@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.4
+
+- **Updated libraries for Anthropic, Home Assistant and the conversation history.** With the `anthropic` provider, requests use Anthropic's newer API version and send your key in the `Authorization` header, which Anthropic accepts. No settings to change. Server 0.22.3.
+
 ## 0.22.3
 
 - **New `action_done_reply` option:** what the assistant says when it has carried out an action but the model added no words of its own, which some OpenAI-compatible models such as Gemini often do. Set it in the language you speak to it, for example `Hotovo.` or `Erledigt.`. Left empty, it says "Done." as before. Server 0.22.1, unchanged.

@@ -1,6 +1,6 @@
 ---
 name: Home Mind
-version: "0.22.3"
+version: "0.22.4"
 slug: home_mind
 description: >-
   AI assistant with cognitive memory for Home Assistant. Remembers your
