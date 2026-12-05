@@ -2,6 +2,13 @@
 
 All notable changes to Home Mind are documented here.
 
+## [0.22.3] - 2026-12-05
+
+### Fixed (ha/client.ts)
+- **Home Assistant over HTTPS with `HA_SKIP_TLS_VERIFY=true` works again.** In 0.22.2 every request to a Home Assistant with a self-signed certificate failed with `fetch failed`, so the assistant could not read or control anything. Update if you use that setting; plain `http://` addresses and the add-on were not affected.
+
+No configuration change.
+
 ## [0.22.2] - 2026-12-05
 
 ### Changed (package.json)
