@@ -14,12 +14,12 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.52.0",
-    "better-sqlite3": "^12.6.2",
+    "@anthropic-ai/sdk": "^1.17.0",
+    "better-sqlite3": "^13.2.0",
     "dotenv": "^17.2.3",
     "express": "^5.2.1",
     "openai": "^7.45.1",
-    "undici": "^7.30.1",
+    "undici": "^8.14.0",
     "uuid": "^14.0.0",
     "zod": "^4.6.7"
   },
@@ -34,7 +34,7 @@
     "vitest": "^4.1.12"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.19.0"
   },
   "author": "Jure Sršen <44338+hoornet@users.noreply.github.com>",
   "license": "AGPL-3.0",
