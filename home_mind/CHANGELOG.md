@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.3
+
+- **New `action_done_reply` option:** what the assistant says when it has carried out an action but the model added no words of its own, which some OpenAI-compatible models such as Gemini often do. Set it in the language you speak to it, for example `Hotovo.` or `Erledigt.`. Left empty, it says "Done." as before. Server 0.22.1, unchanged.
+
 ## 0.22.2
 
 - **New `reasoning_effort` option** for OpenAI-compatible models. Some newer OpenAI models, such as GPT-5.6 and GPT-6, only call tools when it is set to `none`; Gemini works best with `low`. Leave it empty and nothing changes. If a model doesn't accept the setting, Home Mind stops sending it to that model by itself. Contributed by @maprolim (#71). Server 0.22.1, unchanged.
