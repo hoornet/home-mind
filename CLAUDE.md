@@ -179,7 +179,7 @@ Bearer token auth (`api/auth.ts`), in two kinds. `API_TOKEN`, set by the user, i
 - **Health endpoint** (`/api/health`) is always public, even when auth is enabled
 - **Timing-safe comparison** prevents timing attacks on the token
 - **HACS config flow** validates tokens against `/api/memory/{userId}` (not `/api/health`, since health bypasses auth)
-- **Compressed request bodies are refused with 415** (`api/json-body.ts`, `inflate: false`). `express.json()` runs before the token check and the add-on publishes port 3100 on the host, so whatever the parser does to a body, anyone on the network can make it do; at body-parser's default that included decompressing gzip, deflate and Brotli (CVE-2026-111497 was in Node's Brotli decoder). Don't drop the option as redundant once Node is patched; `json-body.test.ts` proves the default would decode.
+- **Compressed request bodies are refused with 415** (`api/json-body.ts`, `inflate: false`). `express.json()` runs before the token check and the add-on publishes port 3100 on the host, so whatever the parser does to a body, anyone on the network can make it do; at body-parser's default that included decompressing gzip, deflate and Brotli (CVE-2026-111497 was in Node's Brotli decoder). Don't drop the option as redundant once Node is patched; `json-body.test.ts` proves the default would decode. `mountJsonBody` puts `jsonBodyErrorHandler` right behind the parser, and it answers refused bodies itself: Express 5.3's default handler logs the whole error, and body-parser puts the raw body on it, so one malformed request would copy what the user said into the log.
 
 ## API Endpoints
 

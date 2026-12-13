@@ -2,6 +2,14 @@
 
 All notable changes to Home Mind are documented here.
 
+## [0.22.4] - 2026-12-13
+
+### Changed (package.json, api/json-body.ts)
+- **Updated libraries for Anthropic, OpenAI, Home Assistant and the web server**, including the security fixes in undici 8.14.1.
+- A request that isn't valid JSON now gets a short JSON error, and the log gets one line with the reason, without the request's content.
+
+No configuration change.
+
 ## [0.22.3] - 2026-12-05
 
 ### Fixed (ha/client.ts)
