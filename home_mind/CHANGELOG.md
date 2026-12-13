@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.5
+
+- **Runs on Node.js 24.24.0, the December security release**, with updated libraries for Anthropic, OpenAI, Home Assistant and the web server. No settings to change. Server 0.22.4.
+
 ## 0.22.4
 
 - **Updated libraries for Anthropic, Home Assistant and the conversation history.** With the `anthropic` provider, requests use Anthropic's newer API version and send your key in the `Authorization` header, which Anthropic accepts. No settings to change. Server 0.22.3.

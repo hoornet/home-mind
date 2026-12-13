@@ -11,9 +11,9 @@ FROM ${SHODH_IMAGE} AS shodh
 # The node binary built here is the one the add-on runs, so the tag names an
 # exact patched release rather than node:24, which a build could resolve to
 # an older 24.x it already has. Raise it with each Node security release.
-FROM node:24.22.1-bookworm-slim AS builder
+FROM node:24.24.0-bookworm-slim AS builder
 # Upstream tag the server is built from. Bump with `version` in config.yaml.
-ARG HOME_MIND_REF=v0.22.3
+ARG HOME_MIND_REF=v0.22.4
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl python3 make g++ \
     && rm -rf /var/lib/apt/lists/*
