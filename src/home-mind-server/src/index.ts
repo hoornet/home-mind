@@ -9,7 +9,7 @@ import {
   UNPROTECTED_API_NOTIFICATION_ID,
   scheduleApiTokenNotice,
 } from "./jobs/api-token-notice.js";
-import { JSON_BODY_OPTIONS } from "./api/json-body.js";
+import { mountJsonBody } from "./api/json-body.js";
 
 // Read version from package.json
 const require = createRequire(import.meta.url);
@@ -103,7 +103,7 @@ console.log(`  LLM client: ${config.llmProvider}/${config.llmModel}`);
 const app = express();
 
 // Refuses compressed bodies before the token check: see api/json-body.ts.
-app.use(express.json(JSON_BODY_OPTIONS));
+mountJsonBody(app);
 
 // API token auth: API_TOKEN is enforced from the start, a generated
 // API_TOKEN_AUTO from the first request that carries it (see api/auth.ts).
