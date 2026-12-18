@@ -6,7 +6,7 @@ All notable changes to Home Mind are documented here.
 
 ### Fixed (memory/shodh-client.ts)
 - **Long-term memory now holds only the facts the assistant remembers.** Until now the server passed each message to Shodh to look for related memories, and Shodh sometimes kept a message itself. Such messages didn't show up among the memories, and "forget" didn't remove them. The server no longer passes messages to Shodh, so they no longer appear in Shodh's log either.
-- Clearing a user's memory through the API now clears all of it, also when there are more than 100 memories.
+- Clearing a user's memory through the API now clears all of it, also when there are more than 100 memories, and returns an error if something could not be deleted.
 
 ### Added
 - **`SHODH_DEDICATED`** (off by default): set it to `true` if no other tool uses your Shodh, and messages kept by earlier versions are removed when the server starts. It removes everything in that Shodh that Home Mind didn't store as a memory, so leave it off if you share Shodh with other tools. The add-on does this for you.

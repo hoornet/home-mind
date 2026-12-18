@@ -69,9 +69,9 @@ interface ShodhBatchRememberResponse {
 }
 
 /** One entry of GET /api/list: everything stored for a user, tagged by us or not. */
-interface ShodhListedMemory {
+export interface ShodhListedMemory {
   id: string;
-  tags?: string[];
+  tags?: unknown;
 }
 
 interface ShodhRecallByTagsResponse {
@@ -96,6 +96,28 @@ const OWN_TAG = "home-mind";
 
 /** /api/list stops at 100 without an explicit limit. */
 const LIST_ALL = 100_000;
+
+/**
+ * Sort a listing into our facts and entries we are sure are not ours. Deleting
+ * can't be undone, so anything unclear is in neither: an entry without an id or
+ * a proper list of tags, and an id that also appears with our tag.
+ */
+export function splitByOwner(listing: ShodhListedMemory[]): { own: string[]; foreign: string[] } {
+  const own = new Set<string>();
+  const foreign = new Set<string>();
+  for (const { id, tags } of listing) {
+    if (typeof id !== "string" || id === "") continue;
+    if (!Array.isArray(tags) || !tags.every((tag) => typeof tag === "string")) continue;
+    (tags.includes(OWN_TAG) ? own : foreign).add(id);
+  }
+  return { own: [...own], foreign: [...foreign].filter((id) => !own.has(id)) };
+}
+
+/** What went wrong, without the response text: that can hold stored memories. */
+function reasonOnly(err: unknown): string {
+  const status = /^Shodh API error \d+/.exec(err instanceof Error ? err.message : "");
+  return status?.[0] ?? (err instanceof Error ? err.name : "unknown error");
+}
 
 export class ShodhMemoryClient {
   private baseUrl: string;
@@ -132,8 +154,6 @@ export class ShodhMemoryClient {
           signal: controller.signal,
         });
 
-        clearTimeout(timeoutId);
-
         if (!response.ok) {
           const text = await response.text();
           throw new Error(`Shodh API error ${response.status}: ${text}`);
@@ -141,7 +161,6 @@ export class ShodhMemoryClient {
 
         return (await response.json()) as T;
       } catch (err) {
-        clearTimeout(timeoutId);
         lastError = err as Error;
 
         // Don't retry on abort (timeout)
@@ -156,6 +175,9 @@ export class ShodhMemoryClient {
           await new Promise((resolve) => setTimeout(resolve, delay));
           continue;
         }
+      } finally {
+        // Only now: the time limit covers reading the answer too.
+        clearTimeout(timeoutId);
       }
     }
 
@@ -275,6 +297,7 @@ export class ShodhMemoryClient {
     const response = await this.request<{ memories: ShodhListedMemory[] }>(
       `/api/list/${encodeURIComponent(userId)}?limit=${LIST_ALL}`
     );
+    if (!Array.isArray(response.memories)) throw new Error("Shodh returned no list of memories");
     return response.memories;
   }
 
@@ -293,10 +316,11 @@ export class ShodhMemoryClient {
    * Forget a memory explicitly
    */
   async forget(userId: string, memoryId: string): Promise<void> {
-    await this.request(
+    const response = await this.request<{ success?: boolean }>(
       `/api/forget/${encodeURIComponent(memoryId)}?user_id=${encodeURIComponent(userId)}`,
       "DELETE"
     );
+    if (response?.success === false) throw new Error("Shodh did not delete the memory");
   }
 
   /**
@@ -471,34 +495,53 @@ export class ShodhMemoryStore {
 
   /**
    * Clear a user's memory: every fact, however many, and on a dedicated Shodh
-   * anything else stored under that user. Returns the number of facts deleted.
+   * anything else stored under that user. Returns the number of facts deleted,
+   * and throws if something could not be, so a caller never reports a memory as
+   * cleared when it isn't.
    */
   async clearUserFacts(userId: string): Promise<number> {
-    let deleted = 0;
-    for (const memory of await this.shodh.listAll(userId)) {
-      const ours = memory.tags?.includes(OWN_TAG) ?? false;
-      if (!ours && !this.dedicated) continue;
-      if ((await this.deleteFact(userId, memory.id)) && ours) deleted++;
-    }
-    return deleted;
+    const { own, foreign } = splitByOwner(await this.shodh.listAll(userId));
+    const failed =
+      (await this.deleteAll(userId, own)) +
+      (this.dedicated ? await this.deleteAll(userId, foreign) : 0);
+    if (failed > 0) throw new Error(`${failed} stored memories could not be deleted. Try again.`);
+    return own.length;
   }
 
   /**
    * Remove entries that are not facts we stored. Earlier versions could leave
    * some behind, out of reach of the memory list and of "forget". Does nothing
-   * unless this Shodh is ours alone. Returns how many were removed.
+   * unless this Shodh is ours alone. Runs at every start, so whatever could not
+   * be removed now is tried again at the next one.
    */
-  async removeForeignEntries(): Promise<number> {
-    if (!this.dedicated) return 0;
+  async removeForeignEntries(): Promise<void> {
+    if (!this.dedicated) return;
     let removed = 0;
+    let failed = 0;
     for (const userId of await this.shodh.listUsers()) {
-      for (const memory of await this.shodh.listAll(userId)) {
-        // No tag list at all means we can't tell what it is: leave it.
-        if (!Array.isArray(memory.tags) || memory.tags.includes(OWN_TAG)) continue;
-        if (await this.deleteFact(userId, memory.id)) removed++;
+      try {
+        const { foreign } = splitByOwner(await this.shodh.listAll(userId));
+        const missed = await this.deleteAll(userId, foreign);
+        removed += foreign.length - missed;
+        failed += missed;
+      } catch (err) {
+        // One unreadable memory must not keep the others from being cleaned.
+        console.warn(`[memory] Could not check one memory for leftovers: ${reasonOnly(err)}`);
       }
     }
-    return removed;
+    if (removed > 0) console.log(`[memory] Removed ${removed} stored entries that are not facts`);
+    if (failed > 0) {
+      console.warn(`[memory] ${failed} leftover entries could not be removed; trying again at the next start`);
+    }
+  }
+
+  /** Delete the given entries; returns how many could not be deleted. */
+  private async deleteAll(userId: string, ids: string[]): Promise<number> {
+    let failed = 0;
+    for (const id of ids) {
+      if (!(await this.deleteFact(userId, id))) failed++;
+    }
+    return failed;
   }
 
   /**

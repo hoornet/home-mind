@@ -47,6 +47,7 @@ function finalMessage(overrides: Record<string, unknown>) {
 describe("LLMClient (Anthropic engine)", () => {
   let engine: LLMClient;
   let config: Config;
+  let memory: IMemoryStore;
 
   beforeEach(() => {
     mockStream.mockReset();
@@ -58,7 +59,7 @@ describe("LLMClient (Anthropic engine)", () => {
       logLevel: "info",
     } as Config;
 
-    const memory = {
+    memory = {
       getFactsWithinTokenLimit: vi.fn().mockResolvedValue([]),
     } as unknown as IMemoryStore;
     const conversations = {
@@ -85,6 +86,14 @@ describe("LLMClient (Anthropic engine)", () => {
       scanner,
       topology
     );
+  });
+
+  it("asks the memory for facts without handing it the message", async () => {
+    mockStream.mockReturnValue(
+      finalMessage({ content: [{ type: "text", text: "Hello" }] })
+    );
+    await engine.chat({ message: "Hi", userId: "u" });
+    expect(vi.mocked(memory.getFactsWithinTokenLimit).mock.calls).toEqual([["u", 1500]]);
   });
 
   it("uses the shared written ceiling by default", async () => {

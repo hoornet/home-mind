@@ -49,12 +49,10 @@ if (!healthy) {
 }
 console.log("  ✓ Memory store: Shodh Memory (cognitive, semantic search)");
 // Not awaited: a slow or failing clean-up must not hold up answering.
-memory
-  .removeForeignEntries()
-  .then((removed) => {
-    if (removed > 0) console.log(`[memory] Removed ${removed} stored entries that are not facts`);
-  })
-  .catch((err) => console.warn(`[memory] Could not check for leftover entries: ${String(err)}`));
+memory.removeForeignEntries().catch(() => {
+  // The error can quote stored memories, so it stays out of the log.
+  console.warn("[memory] Could not check for leftover entries; trying again at the next start");
+});
 
 // Initialize conversation store
 const conversations = createConversationStore(config);

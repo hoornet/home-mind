@@ -103,6 +103,14 @@ describe("OpenAIChatEngine", () => {
     vi.clearAllMocks();
   });
 
+  it("asks the memory for facts without handing it the message", async () => {
+    mockCreate.mockResolvedValue(
+      makeStream([{ choices: [{ delta: { content: "Hello" }, finish_reason: "stop" }] }])
+    );
+    await engine.chat({ message: "Hi", userId: "u" });
+    expect(vi.mocked(memory.getFactsWithinTokenLimit).mock.calls).toEqual([["u", 1500]]);
+  });
+
   it("accumulates text from stream deltas", async () => {
     mockCreate.mockResolvedValue(
       makeStream([

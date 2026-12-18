@@ -455,65 +455,99 @@ describe("ShodhMemoryStore", () => {
   describe("entries that are not our facts", () => {
     const FACT = { id: "fact", tags: ["preference", "home-mind", "bedroom"] };
     const LEFTOVER = { id: "leftover", tags: ["bedroom"] };
-    const UNKNOWN = { id: "unknown" };
 
-    /** A Shodh holding the given entries per user; records what gets deleted. */
-    function fakeShodh(users: Record<string, { id: string; tags?: string[] }[]>, failing: string[] = []) {
-      const deleted: string[] = [];
+    type Entry = { id: string; tags?: unknown };
+
+    /** A Shodh that really holds entries per user and really deletes them. */
+    function fakeShodh(users: Record<string, Entry[]>, broken: string[] = []) {
       mockFetch.mockImplementation(async (url: string, init: { method: string }) => {
         const { pathname, searchParams } = new URL(url);
         const reply = (body: unknown) => ({ ok: true, json: async () => body });
-        if (pathname === "/api/users") return reply(Object.keys(users));
-        if (pathname.startsWith("/api/list/")) {
-          const all = users[decodeURIComponent(pathname.slice("/api/list/".length))] ?? [];
-          return reply({ memories: all.slice(0, Number(searchParams.get("limit") ?? 100)) });
+        // Timeouts are the one failure the client does not retry.
+        const fail = () => Promise.reject(new DOMException("secret text", "AbortError"));
+        const [, , call, arg, rest] = pathname.split("/").map(decodeURIComponent);
+        if (rest === undefined && init.method === "GET" && call === "users") return reply(Object.keys(users));
+        if (rest === undefined && init.method === "GET" && call === "list") {
+          if (broken.includes(arg)) return fail();
+          return reply({ memories: users[arg].slice(0, Number(searchParams.get("limit") ?? 100)) });
         }
-        if (init.method === "DELETE" && pathname.startsWith("/api/forget/")) {
-          const id = pathname.slice("/api/forget/".length);
-          if (failing.includes(id)) return { ok: false, status: 404, text: async () => "gone" };
-          deleted.push(`${searchParams.get("user_id")}:${id}`);
+        if (rest === undefined && init.method === "DELETE" && call === "forget") {
+          if (broken.includes(arg)) return fail();
+          const user = searchParams.get("user_id")!;
+          users[user] = users[user].filter((m) => m.id !== arg);
           return reply({ success: true });
         }
         throw new Error(`unexpected request ${init.method} ${url}`);
       });
-      return deleted;
+      return users;
     }
 
     const dedicated = () =>
       new ShodhMemoryStore({ baseUrl: "http://localhost:3030", apiKey: "k", dedicated: true });
 
-    afterEach(() => mockFetch.mockReset());
-
-    it("removes them for every user and keeps the facts", async () => {
-      const deleted = fakeShodh({ default: [FACT, LEFTOVER], "ana/1": [LEFTOVER, FACT] });
-      expect(await dedicated().removeForeignEntries()).toBe(2);
-      expect(deleted).toEqual(["default:leftover", "ana/1:leftover"]);
+    let warn: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      warn.mockRestore();
+      mockFetch.mockReset();
     });
 
-    it("leaves an entry alone when its tags are missing", async () => {
-      const deleted = fakeShodh({ default: [UNKNOWN] });
-      expect(await dedicated().removeForeignEntries()).toBe(0);
-      expect(deleted).toEqual([]);
+    it("removes them for every user and keeps the facts", async () => {
+      const shodh = fakeShodh({ default: [FACT, LEFTOVER], "ana/1?x": [LEFTOVER, FACT] });
+      await dedicated().removeForeignEntries();
+      expect(shodh).toEqual({ default: [FACT], "ana/1?x": [FACT] });
+    });
+
+    it.each([
+      ["no tags", [{ id: "a" }]],
+      ["tags that are not a list", [{ id: "a", tags: "bedroom" }]],
+      ["a tag that is not text", [{ id: "a", tags: [null] }]],
+      ["the same id listed as ours too", [{ id: "a", tags: [] }, { id: "a", tags: ["home-mind"] }]],
+    ])("leaves an entry alone when it is unclear whose it is: %s", async (_name, entries) => {
+      const shodh = fakeShodh({ default: [...entries] });
+      await dedicated().removeForeignEntries();
+      expect(shodh.default).toEqual(entries);
+    });
+
+    it("goes on to the next user when one can't be read, without logging the error's text", async () => {
+      const shodh = fakeShodh({ bad: [LEFTOVER], good: [LEFTOVER, FACT] }, ["bad"]);
+      await dedicated().removeForeignEntries();
+      expect(shodh).toEqual({ bad: [LEFTOVER], good: [FACT] });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls)).not.toContain("secret text");
+    });
+
+    it("says so when an entry could not be removed", async () => {
+      fakeShodh({ default: [LEFTOVER] }, ["leftover"]);
+      await dedicated().removeForeignEntries();
+      expect(String(warn.mock.calls)).toContain("1 leftover entries could not be removed");
     });
 
     it("touches nothing on a Shodh that may be shared", async () => {
-      const deleted = fakeShodh({ default: [FACT, LEFTOVER] });
-      expect(await store.removeForeignEntries()).toBe(0);
-      expect(deleted).toEqual([]);
+      fakeShodh({ default: [FACT, LEFTOVER] });
+      await store.removeForeignEntries();
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
     it("clears a whole memory, past the first hundred and leftovers included", async () => {
       const facts = Array.from({ length: 150 }, (_, i) => ({ id: `f${i}`, tags: ["home-mind"] }));
-      const deleted = fakeShodh({ default: [...facts, LEFTOVER] });
+      const shodh = fakeShodh({ default: [...facts, LEFTOVER], ana: [FACT] });
       expect(await dedicated().clearUserFacts("default")).toBe(150);
-      expect(deleted).toHaveLength(151);
+      expect(shodh).toEqual({ default: [], ana: [FACT] });
     });
 
     it("clears only our facts on a Shodh that may be shared", async () => {
-      const deleted = fakeShodh({ default: [FACT, LEFTOVER] });
+      const theirs = { id: "theirs", tags: "other-home-mind-backup" };
+      const shodh = fakeShodh({ default: [FACT, LEFTOVER, theirs] });
       expect(await store.clearUserFacts("default")).toBe(1);
-      expect(deleted).toEqual(["default:fact"]);
+      expect(shodh.default).toEqual([LEFTOVER, theirs]);
+    });
+
+    it("doesn't report a memory as cleared when a fact is still there", async () => {
+      fakeShodh({ default: [FACT] }, ["fact"]);
+      await expect(dedicated().clearUserFacts("default")).rejects.toThrow("1 stored memories");
     });
   });
 
