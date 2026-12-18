@@ -116,7 +116,7 @@ class HomeMindConversationAgent(ConversationEntity):
         ↓
 4. HTTP POST to Home Mind Server
         ↓
-5. Server loads relevant memories from Shodh
+5. Server loads the user's memories from Shodh
         ↓
 5b. Device scanner injects light capability cheat sheet into system prompt
         ↓
@@ -150,7 +150,7 @@ class HomeMindConversationAgent(ConversationEntity):
 
 ### Memory Operations
 
-1. **Recall** - On each request, retrieve relevant memories using semantic search
+1. **Recall** - On each request, load the user's memories, up to a token limit
 2. **Reinforce** - Retrieved memories get Hebbian boost
 3. **Store** - New facts extracted from conversations via Claude Haiku
 4. **Replace** - Conflicting facts are superseded by new ones

@@ -39,6 +39,11 @@ const ConfigSchema = z
     // Memory - Shodh (required)
     shodhUrl: z.string().url("SHODH_URL is required"),
     shodhApiKey: z.string().min(1, "SHODH_API_KEY is required"),
+    // Shodh serves this server only (set by the add-on). See ShodhConfig.
+    shodhDedicated: z
+      .string()
+      .optional()
+      .transform((v) => v === "true"),
 
     // Memory settings
     memoryTokenLimit: z.coerce.number().default(3000),
@@ -126,6 +131,7 @@ export function loadConfig(): Config {
     haSkipTlsVerify: process.env.HA_SKIP_TLS_VERIFY,
     shodhUrl: process.env.SHODH_URL,
     shodhApiKey: process.env.SHODH_API_KEY,
+    shodhDedicated: process.env.SHODH_DEDICATED,
     memoryTokenLimit: process.env.MEMORY_TOKEN_LIMIT,
     memoryCleanupIntervalHours: emptyToUndefined(process.env.MEMORY_CLEANUP_INTERVAL_HOURS),
     conversationStorage: emptyToUndefined(process.env.CONVERSATION_STORAGE),

@@ -80,11 +80,10 @@ export class LLMClient implements IChatEngine {
     const toolCtx: ToolContext = { conversationId, turnId, userId, memory: this.memory };
     const toolsUsed: string[] = [];
 
-    // 1. Load user's memory (pass current message as context for Shodh's proactive retrieval)
+    // 1. Load user's memory
     const facts = await this.memory.getFactsWithinTokenLimit(
       userId,
-      this.config.memoryTokenLimit,
-      message
+      this.config.memoryTokenLimit
     );
     const factContents = facts.map((f) => f.content);
     if (this.config.logLevel === "debug") {

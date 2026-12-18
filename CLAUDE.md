@@ -43,7 +43,7 @@ If the template API fails (older HA, network error), the scanner logs a warning 
 
 ### Request Flow (IChatEngine.chat)
 
-1. Load user's facts from Shodh via semantic search (query = current message)
+1. Load the user's facts from Shodh by tag, as many as fit `MEMORY_TOKEN_LIMIT`. The message itself never goes to Shodh, whose contextual endpoints can store what they are given
 2. Refresh DeviceScanner + TopologyScanner if stale (both run in parallel via `Promise.all`)
 3. Build system prompt: static part (cached via `cache_control: ephemeral` for Anthropic, plain string for OpenAI) + dynamic part (facts + datetime + home layout + device cheat sheet)
 3. Load conversation history from `IConversationStore` (keyed by conversationId)
@@ -169,6 +169,8 @@ The server works against any OpenAI-compatible endpoint: set `LLM_PROVIDER=opena
 Google Gemini is one such endpoint: `LLM_PROVIDER=openai`, `OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`, `OPENAI_API_KEY=<AI Studio key>`, `LLM_MODEL=gemini-3.5-flash-lite`, `OPENAI_RESPONSE_FORMAT=json_object`, `REASONING_EFFORT=low`. The engine copes with the ways its stream departs from OpenAI's, none of which raise an error on their own: a tool-calling turn that ends with `finish_reason: "stop"` (the loop runs whatever tool calls arrived), parallel calls that each come whole with their own `id` and no `index` (a new id opens a new call), the `extra_content` thought signature Gemini 3 requires back on the next turn (passed through untouched), and a turn that ends in silence after a successful tool call (`ACTION_DONE_REPLY`).
 
 Nothing here should grow provider-, tier-, or preset-specific logic — this repo is model-agnostic by design, and how Nives is powered is deliberately not its concern. See `PRODUCT_SEPARATION.md` in the project hub for the specifics.
+
+`SHODH_DEDICATED` (default `false`, the add-on sets `true`): this Shodh serves only this server, so entries without our `home-mind` tag are removed on start and by clearing a user's memory. Leave it off when other tools use the same Shodh.
 
 Integration tests: `SHODH_TEST_URL`, `SHODH_TEST_API_KEY`
 

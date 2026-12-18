@@ -39,8 +39,8 @@ interface ShodhExperience {
 
 interface ShodhMemory {
   id: string;
-  experience?: ShodhExperience; // present in /api/recall and /api/recall/tags
-  // Flat fields from /api/proactive_context (no experience wrapper)
+  experience?: ShodhExperience;
+  // Some endpoints return these flat, without the experience wrapper
   content?: string;
   memory_type?: string;
   tags?: string[];
@@ -68,11 +68,10 @@ interface ShodhBatchRememberResponse {
   errors: string[];
 }
 
-interface ShodhProactiveContextResponse {
-  memories: ShodhMemory[];
-  due_reminders?: unknown[];
-  context_reminders?: unknown[];
-  memory_count?: number;
+/** One entry of GET /api/list: everything stored for a user, tagged by us or not. */
+interface ShodhListedMemory {
+  id: string;
+  tags?: string[];
 }
 
 interface ShodhRecallByTagsResponse {
@@ -84,7 +83,19 @@ export interface ShodhConfig {
   baseUrl: string;
   apiKey: string;
   timeout?: number;
+  /**
+   * This Shodh belongs to this server alone, as in the add-on. Only then may
+   * entries without our tag be removed: a Shodh shared with other tools holds
+   * their memories too.
+   */
+  dedicated?: boolean;
 }
+
+/** Written on every fact this server has ever stored. */
+const OWN_TAG = "home-mind";
+
+/** /api/list stops at 100 without an explicit limit. */
+const LIST_ALL = 100_000;
 
 export class ShodhMemoryClient {
   private baseUrl: string;
@@ -182,7 +193,7 @@ export class ShodhMemoryClient {
         content,
         memory_type: memoryType,
         importance: confidence,
-        tags: [category, "home-mind"],
+        tags: [category, OWN_TAG],
       }
     );
 
@@ -222,7 +233,7 @@ export class ShodhMemoryClient {
       content: m.content,
       memory_type: CATEGORY_TO_SHODH_TYPE[m.category],
       importance: m.confidence ?? 0.8,
-      tags: [m.category, "home-mind"],
+      tags: [m.category, OWN_TAG],
     }));
 
     const response = await this.request<ShodhBatchRememberResponse>(
@@ -248,28 +259,23 @@ export class ShodhMemoryClient {
     const response = await this.request<ShodhRecallByTagsResponse>(
       "/api/recall/tags",
       "POST",
-      { user_id: userId, tags: ["home-mind"], limit }
+      { user_id: userId, tags: [OWN_TAG], limit }
     );
 
     return response.memories.map((mem) => this.toFact(mem, userId));
   }
 
-  /**
-   * Get proactive context using Shodh's graph-based spreading activation.
-   * POST /api/proactive_context
-   */
-  async getProactiveContext(
-    userId: string,
-    currentContext: string,
-    limit: number = 20
-  ): Promise<Fact[]> {
-    const response = await this.request<ShodhProactiveContextResponse>(
-      "/api/proactive_context",
-      "POST",
-      { user_id: userId, context: currentContext, limit }
-    );
+  /** Every user id this Shodh holds anything for. */
+  async listUsers(): Promise<string[]> {
+    return this.request<string[]>("/api/users");
+  }
 
-    return response.memories.map((mem) => this.toFact(mem, userId));
+  /** Everything stored for a user, including entries that are not our facts. */
+  async listAll(userId: string): Promise<ShodhListedMemory[]> {
+    const response = await this.request<{ memories: ShodhListedMemory[] }>(
+      `/api/list/${encodeURIComponent(userId)}?limit=${LIST_ALL}`
+    );
+    return response.memories;
   }
 
   /**
@@ -295,12 +301,10 @@ export class ShodhMemoryClient {
 
   /**
    * Convert Shodh memory to our Fact type.
-   * Handles two response shapes:
-   * - /api/recall, /api/recall/tags: nested `experience` object
-   * - /api/proactive_context: flat fields (content, memory_type, tags at top level)
+   * Handles two response shapes: a nested `experience` object, and flat fields
+   * (content, memory_type, tags at top level).
    */
   private toFact(mem: ShodhMemory, userId: string): Fact {
-    // Normalize: proactive_context uses flat fields, recall uses experience wrapper
     const content = mem.experience?.content ?? mem.content ?? "";
     const tags = mem.experience?.tags ?? mem.tags ?? [];
     const memoryType = mem.experience?.memory_type ?? mem.memory_type ?? "";
@@ -343,9 +347,11 @@ export class ShodhMemoryClient {
  */
 export class ShodhMemoryStore {
   private shodh: ShodhMemoryClient;
+  private dedicated: boolean;
 
   constructor(shodhConfig: ShodhConfig) {
     this.shodh = new ShodhMemoryClient(shodhConfig);
+    this.dedicated = shodhConfig.dedicated ?? false;
   }
 
   /**
@@ -363,48 +369,21 @@ export class ShodhMemoryStore {
   }
 
   /**
-   * Get facts within a token limit using a hybrid recall strategy:
-   *   1. Always pull the user's tagged fact set (deterministic baseline).
-   *   2. If we have a current message, also pull proactive-context facts
-   *      (graph-based spreading activation) and promote them to the front
-   *      so the LLM sees query-relevant memories first.
+   * The user's facts, as many as fit in the token limit.
    *
-   * Rationale: proactive_context alone misses facts when the query has
-   * weak semantic links (typos, cold memories). Tag recall guarantees
-   * that any stored fact reaches the prompt as long as the budget allows.
+   * Only ids and tags go to Shodh here, never the user's message: long-term
+   * memory holds the facts we store and nothing else. Don't add a call that
+   * hands it the conversation.
    */
-  async getFactsWithinTokenLimit(
-    userId: string,
-    maxTokens: number,
-    currentContext?: string
-  ): Promise<Fact[]> {
-    // Baseline: every fact tagged home-mind for this user
-    const tagFactsPromise = this.shodh.recallByTags(userId, 100);
-    // Relevance boost when we have a query (tolerate failure)
-    const proactivePromise = currentContext
-      ? this.shodh.getProactiveContext(userId, currentContext, 20).catch((err) => {
-          console.warn("[shodh] proactive_context failed, using tag recall only:", err);
-          return [] as Fact[];
-        })
-      : Promise.resolve([] as Fact[]);
-
-    const [tagFacts, proactiveFacts] = await Promise.all([tagFactsPromise, proactivePromise]);
-
-    // Merge: proactive first (query-relevant), then remaining tagged facts; dedupe by id.
-    const seen = new Set<string>();
-    const merged: Fact[] = [];
-    for (const fact of [...proactiveFacts, ...tagFacts]) {
-      if (seen.has(fact.id)) continue;
-      seen.add(fact.id);
-      merged.push(fact);
-    }
+  async getFactsWithinTokenLimit(userId: string, maxTokens: number): Promise<Fact[]> {
+    const facts = await this.shodh.recallByTags(userId, 100);
 
     // Trim to token budget (rough 4-char/token estimate)
     const result: Fact[] = [];
     let tokenCount = 0;
     const charsPerToken = 4;
 
-    for (const fact of merged) {
+    for (const fact of facts) {
       const factTokens = Math.ceil(fact.content.length / charsPerToken);
       if (tokenCount + factTokens > maxTokens) break;
       result.push(fact);
@@ -491,20 +470,35 @@ export class ShodhMemoryStore {
   }
 
   /**
-   * Clear all facts for a user
+   * Clear a user's memory: every fact, however many, and on a dedicated Shodh
+   * anything else stored under that user. Returns the number of facts deleted.
    */
   async clearUserFacts(userId: string): Promise<number> {
-    const facts = await this.getFacts(userId);
     let deleted = 0;
-    for (const fact of facts) {
-      try {
-        await this.shodh.forget(userId, fact.id);
-        deleted++;
-      } catch {
-        // Ignore individual failures
-      }
+    for (const memory of await this.shodh.listAll(userId)) {
+      const ours = memory.tags?.includes(OWN_TAG) ?? false;
+      if (!ours && !this.dedicated) continue;
+      if ((await this.deleteFact(userId, memory.id)) && ours) deleted++;
     }
     return deleted;
+  }
+
+  /**
+   * Remove entries that are not facts we stored. Earlier versions could leave
+   * some behind, out of reach of the memory list and of "forget". Does nothing
+   * unless this Shodh is ours alone. Returns how many were removed.
+   */
+  async removeForeignEntries(): Promise<number> {
+    if (!this.dedicated) return 0;
+    let removed = 0;
+    for (const userId of await this.shodh.listUsers()) {
+      for (const memory of await this.shodh.listAll(userId)) {
+        // No tag list at all means we can't tell what it is: leave it.
+        if (!Array.isArray(memory.tags) || memory.tags.includes(OWN_TAG)) continue;
+        if (await this.deleteFact(userId, memory.id)) removed++;
+      }
+    }
+    return removed;
   }
 
   /**

@@ -312,46 +312,6 @@ describe("ShodhMemoryClient", () => {
     });
   });
 
-  describe("getProactiveContext", () => {
-    it("calls /api/proactive_context and handles flat memory shape", async () => {
-      // Proactive context returns flat fields (no experience wrapper)
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          memories: [
-            {
-              id: "mem-1",
-              content: "User prefers 20°C",
-              memory_type: "Preference",
-              tags: ["preference", "home-mind"],
-              score: 0.95,
-              importance: 0.8,
-              created_at: "2026-01-25T10:00:00Z",
-            },
-          ],
-          memory_count: 1,
-        }),
-      });
-
-      const facts = await client.getProactiveContext("user-1", "bedroom temperature", 10);
-
-      expect(facts).toHaveLength(1);
-      expect(facts[0].content).toBe("User prefers 20°C");
-      expect(facts[0].category).toBe("preference");
-      expect(mockFetch).toHaveBeenCalledWith(
-        "http://localhost:3030/api/proactive_context",
-        expect.objectContaining({
-          method: "POST",
-          body: JSON.stringify({
-            user_id: "user-1",
-            context: "bedroom temperature",
-            limit: 10,
-          }),
-        })
-      );
-    });
-  });
-
   describe("forget", () => {
     it("sends forget request with correct format", async () => {
       mockFetch.mockResolvedValueOnce({
@@ -467,8 +427,7 @@ describe("ShodhMemoryStore", () => {
       expect(reinforceCall).toBeDefined();
     });
 
-    it("queries both tag-recall and proactive_context when currentContext is provided", async () => {
-      // First fetch: recallByTags
+    it("sends ids and tags to Shodh, never anything else", async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         json: async () => ({
@@ -478,87 +437,83 @@ describe("ShodhMemoryStore", () => {
           count: 1,
         }),
       });
-      // Second fetch: proactive_context (flat shape)
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          memories: [
-            { id: "proactive-1", content: "Proactive fact", memory_type: "Context", tags: ["preference"], importance: 0.7, created_at: "2026-01-25T10:00:00Z" },
-          ],
-          memory_count: 1,
-        }),
-      });
-      // Third fetch: reinforce
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ memories_processed: 2 }),
-      });
+      mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ memories_processed: 1 }) });
 
-      const facts = await store.getFactsWithinTokenLimit("user-1", 1000, "what's my passkey?");
+      await store.getFactsWithinTokenLimit("user-1", 1000);
 
-      const urls = mockFetch.mock.calls.map((c) => c[0] as string);
-      expect(urls).toContain("http://localhost:3030/api/recall/tags");
-      expect(urls).toContain("http://localhost:3030/api/proactive_context");
-      // Proactive fact should come first (query-relevant)
-      expect(facts.map((f) => f.id)).toEqual(["proactive-1", "tag-1"]);
+      const sent = mockFetch.mock.calls.map((c) => [
+        (c[0] as string).replace("http://localhost:3030", ""),
+        JSON.parse(c[1].body as string),
+      ]);
+      expect(sent).toEqual([
+        ["/api/recall/tags", { user_id: "user-1", tags: ["home-mind"], limit: 100 }],
+        ["/api/reinforce", { user_id: "user-1", ids: ["tag-1"], outcome: "positive" }],
+      ]);
+    });
+  });
+
+  describe("entries that are not our facts", () => {
+    const FACT = { id: "fact", tags: ["preference", "home-mind", "bedroom"] };
+    const LEFTOVER = { id: "leftover", tags: ["bedroom"] };
+    const UNKNOWN = { id: "unknown" };
+
+    /** A Shodh holding the given entries per user; records what gets deleted. */
+    function fakeShodh(users: Record<string, { id: string; tags?: string[] }[]>, failing: string[] = []) {
+      const deleted: string[] = [];
+      mockFetch.mockImplementation(async (url: string, init: { method: string }) => {
+        const { pathname, searchParams } = new URL(url);
+        const reply = (body: unknown) => ({ ok: true, json: async () => body });
+        if (pathname === "/api/users") return reply(Object.keys(users));
+        if (pathname.startsWith("/api/list/")) {
+          const all = users[decodeURIComponent(pathname.slice("/api/list/".length))] ?? [];
+          return reply({ memories: all.slice(0, Number(searchParams.get("limit") ?? 100)) });
+        }
+        if (init.method === "DELETE" && pathname.startsWith("/api/forget/")) {
+          const id = pathname.slice("/api/forget/".length);
+          if (failing.includes(id)) return { ok: false, status: 404, text: async () => "gone" };
+          deleted.push(`${searchParams.get("user_id")}:${id}`);
+          return reply({ success: true });
+        }
+        throw new Error(`unexpected request ${init.method} ${url}`);
+      });
+      return deleted;
+    }
+
+    const dedicated = () =>
+      new ShodhMemoryStore({ baseUrl: "http://localhost:3030", apiKey: "k", dedicated: true });
+
+    afterEach(() => mockFetch.mockReset());
+
+    it("removes them for every user and keeps the facts", async () => {
+      const deleted = fakeShodh({ default: [FACT, LEFTOVER], "ana/1": [LEFTOVER, FACT] });
+      expect(await dedicated().removeForeignEntries()).toBe(2);
+      expect(deleted).toEqual(["default:leftover", "ana/1:leftover"]);
     });
 
-    it("deduplicates facts present in both proactive and tag results by id", async () => {
-      // recallByTags returns two facts
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          memories: [
-            { id: "dup", experience: { content: "Duplicate", memory_type: "Context", tags: [] }, importance: 0.5, created_at: "2026-01-25T10:00:00Z" },
-            { id: "tag-only", experience: { content: "Tag only", memory_type: "Context", tags: [] }, importance: 0.5, created_at: "2026-01-25T10:00:00Z" },
-          ],
-          count: 2,
-        }),
-      });
-      // proactive_context returns one fact also present in tag set
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          memories: [
-            { id: "dup", content: "Duplicate", memory_type: "Context", tags: [], importance: 0.7, created_at: "2026-01-25T10:00:00Z" },
-          ],
-          memory_count: 1,
-        }),
-      });
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ memories_processed: 2 }),
-      });
-
-      const facts = await store.getFactsWithinTokenLimit("user-1", 1000, "query");
-
-      expect(facts.map((f) => f.id)).toEqual(["dup", "tag-only"]);
+    it("leaves an entry alone when its tags are missing", async () => {
+      const deleted = fakeShodh({ default: [UNKNOWN] });
+      expect(await dedicated().removeForeignEntries()).toBe(0);
+      expect(deleted).toEqual([]);
     });
 
-    it("falls back to tag-recall when proactive_context fails", async () => {
-      // recallByTags succeeds
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          memories: [
-            { id: "tag-1", experience: { content: "Tag fact", memory_type: "Context", tags: [] }, importance: 0.5, created_at: "2026-01-25T10:00:00Z" },
-          ],
-          count: 1,
-        }),
-      });
-      // proactive_context fails all 3 retries
-      mockFetch.mockRejectedValueOnce(new Error("shodh down"));
-      mockFetch.mockRejectedValueOnce(new Error("shodh down"));
-      mockFetch.mockRejectedValueOnce(new Error("shodh down"));
-      // reinforce
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ memories_processed: 1 }),
-      });
+    it("touches nothing on a Shodh that may be shared", async () => {
+      const deleted = fakeShodh({ default: [FACT, LEFTOVER] });
+      expect(await store.removeForeignEntries()).toBe(0);
+      expect(deleted).toEqual([]);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
 
-      const facts = await store.getFactsWithinTokenLimit("user-1", 1000, "query");
+    it("clears a whole memory, past the first hundred and leftovers included", async () => {
+      const facts = Array.from({ length: 150 }, (_, i) => ({ id: `f${i}`, tags: ["home-mind"] }));
+      const deleted = fakeShodh({ default: [...facts, LEFTOVER] });
+      expect(await dedicated().clearUserFacts("default")).toBe(150);
+      expect(deleted).toHaveLength(151);
+    });
 
-      expect(facts.map((f) => f.id)).toEqual(["tag-1"]);
+    it("clears only our facts on a Shodh that may be shared", async () => {
+      const deleted = fakeShodh({ default: [FACT, LEFTOVER] });
+      expect(await store.clearUserFacts("default")).toBe(1);
+      expect(deleted).toEqual(["default:fact"]);
     });
   });
 
