@@ -312,11 +312,41 @@ describe("ShodhMemoryClient", () => {
     });
   });
 
+  describe("errors", () => {
+    afterEach(() => vi.useRealTimers());
+
+    // Error answers can quote stored memories, and these messages reach the log and the API.
+    it.each([
+      [
+        "an error answer",
+        { ok: false, status: 503, text: async () => '{"code":"STORAGE_ERROR","message":"secret text"}' },
+        "Shodh API error 503 (STORAGE_ERROR)",
+      ],
+      [
+        "an answer that isn't JSON",
+        { ok: true, json: async () => JSON.parse("secret text") },
+        "Shodh's answer is not valid JSON",
+      ],
+    ])("doesn't pass on the text of %s", async (_name, answer, message) => {
+      vi.useFakeTimers();
+      mockFetch.mockResolvedValue(answer);
+      const result = client.listAll("user-1").catch((err) => err.message);
+      await vi.runAllTimersAsync();
+      expect(await result).toBe(message);
+      mockFetch.mockReset();
+    });
+
+    it.each([{ success: false }, {}, null])("doesn't take %j for a deleted memory", async (answer) => {
+      mockFetch.mockResolvedValueOnce({ ok: true, json: async () => answer });
+      await expect(client.forget("user-1", "mem-123")).rejects.toThrow("did not delete");
+    });
+  });
+
   describe("forget", () => {
     it("sends forget request with correct format", async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
-        json: async () => ({}),
+        json: async () => ({ success: true }),
       });
 
       await client.forget("user-1", "mem-123");
@@ -456,7 +486,7 @@ describe("ShodhMemoryStore", () => {
     const FACT = { id: "fact", tags: ["preference", "home-mind", "bedroom"] };
     const LEFTOVER = { id: "leftover", tags: ["bedroom"] };
 
-    type Entry = { id: string; tags?: unknown };
+    type Entry = { id?: string; tags?: unknown; experience?: { tags?: unknown } };
 
     /** A Shodh that really holds entries per user and really deletes them. */
     function fakeShodh(users: Record<string, Entry[]>, broken: string[] = []) {
@@ -464,7 +494,7 @@ describe("ShodhMemoryStore", () => {
         const { pathname, searchParams } = new URL(url);
         const reply = (body: unknown) => ({ ok: true, json: async () => body });
         // Timeouts are the one failure the client does not retry.
-        const fail = () => Promise.reject(new DOMException("secret text", "AbortError"));
+        const fail = () => Promise.reject(new DOMException("too slow", "AbortError"));
         const [, , call, arg, rest] = pathname.split("/").map(decodeURIComponent);
         if (rest === undefined && init.method === "GET" && call === "users") return reply(Object.keys(users));
         if (rest === undefined && init.method === "GET" && call === "list") {
@@ -505,18 +535,19 @@ describe("ShodhMemoryStore", () => {
       ["tags that are not a list", [{ id: "a", tags: "bedroom" }]],
       ["a tag that is not text", [{ id: "a", tags: [null] }]],
       ["the same id listed as ours too", [{ id: "a", tags: [] }, { id: "a", tags: ["home-mind"] }]],
+      ["the same id in an unclear entry", [{ id: "a", tags: ["home-mind", null] }, { id: "a", tags: [] }]],
+      ["our tag one level down", [{ id: "a", tags: [], experience: { tags: ["home-mind"] } }]],
     ])("leaves an entry alone when it is unclear whose it is: %s", async (_name, entries) => {
       const shodh = fakeShodh({ default: [...entries] });
       await dedicated().removeForeignEntries();
       expect(shodh.default).toEqual(entries);
     });
 
-    it("goes on to the next user when one can't be read, without logging the error's text", async () => {
+    it("goes on to the next user when one can't be read", async () => {
       const shodh = fakeShodh({ bad: [LEFTOVER], good: [LEFTOVER, FACT] }, ["bad"]);
       await dedicated().removeForeignEntries();
       expect(shodh).toEqual({ bad: [LEFTOVER], good: [FACT] });
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(String(warn.mock.calls)).not.toContain("secret text");
     });
 
     it("says so when an entry could not be removed", async () => {
@@ -543,6 +574,17 @@ describe("ShodhMemoryStore", () => {
       const shodh = fakeShodh({ default: [FACT, LEFTOVER, theirs] });
       expect(await store.clearUserFacts("default")).toBe(1);
       expect(shodh.default).toEqual([LEFTOVER, theirs]);
+    });
+
+    it("clears unclear entries too when the whole memory goes", async () => {
+      const shodh = fakeShodh({ default: [FACT, { id: "a" }, { id: "b", tags: ["home-mind", null] }] });
+      await dedicated().clearUserFacts("default");
+      expect(shodh.default).toEqual([]);
+    });
+
+    it("doesn't report a memory as cleared when an entry has no id to delete it by", async () => {
+      fakeShodh({ default: [FACT, { tags: ["home-mind"] }] });
+      await expect(dedicated().clearUserFacts("default")).rejects.toThrow("1 stored memories");
     });
 
     it("doesn't report a memory as cleared when a fact is still there", async () => {
@@ -616,7 +658,7 @@ describe("ShodhMemoryStore", () => {
     it("deletes a fact and returns true", async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
-        json: async () => ({}),
+        json: async () => ({ success: true }),
       });
 
       const result = await store.deleteFact("user-1", "mem-to-delete");

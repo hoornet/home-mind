@@ -70,8 +70,9 @@ interface ShodhBatchRememberResponse {
 
 /** One entry of GET /api/list: everything stored for a user, tagged by us or not. */
 export interface ShodhListedMemory {
-  id: string;
+  id: unknown;
   tags?: unknown;
+  experience?: { tags?: unknown };
 }
 
 interface ShodhRecallByTagsResponse {
@@ -98,25 +99,25 @@ const OWN_TAG = "home-mind";
 const LIST_ALL = 100_000;
 
 /**
- * Sort a listing into our facts and entries we are sure are not ours. Deleting
- * can't be undone, so anything unclear is in neither: an entry without an id or
- * a proper list of tags, and an id that also appears with our tag.
+ * The entries we can be sure are not facts of ours. Deleting can't be undone,
+ * so anything unclear stays: an entry without a proper list of tags, and every
+ * entry whose id also turns up in an unclear one or with our tag.
  */
-export function splitByOwner(listing: ShodhListedMemory[]): { own: string[]; foreign: string[] } {
-  const own = new Set<string>();
-  const foreign = new Set<string>();
-  for (const { id, tags } of listing) {
-    if (typeof id !== "string" || id === "") continue;
-    if (!Array.isArray(tags) || !tags.every((tag) => typeof tag === "string")) continue;
-    (tags.includes(OWN_TAG) ? own : foreign).add(id);
+export function foreignIds(listing: ShodhListedMemory[]): string[] {
+  const foreign = new Set<unknown>();
+  const keep = new Set<unknown>();
+  for (const { id, tags, experience } of listing) {
+    const all = [tags, experience?.tags ?? []];
+    const clear = all.every((list) => Array.isArray(list) && list.every((tag) => typeof tag === "string"));
+    (clear && !all.flat().includes(OWN_TAG) ? foreign : keep).add(id);
   }
-  return { own: [...own], foreign: [...foreign].filter((id) => !own.has(id)) };
+  return [...foreign].filter((id): id is string => typeof id === "string" && id !== "" && !keep.has(id));
 }
 
-/** What went wrong, without the response text: that can hold stored memories. */
-function reasonOnly(err: unknown): string {
-  const status = /^Shodh API error \d+/.exec(err instanceof Error ? err.message : "");
-  return status?.[0] ?? (err instanceof Error ? err.name : "unknown error");
+/** The error code Shodh sends along. Never the rest: it can hold stored memories. */
+async function errorCode(response: Response): Promise<string> {
+  const code = /"code"\s*:\s*"([A-Z_]+)"/.exec(await response.text());
+  return code ? ` (${code[1]})` : "";
 }
 
 export class ShodhMemoryClient {
@@ -155,13 +156,13 @@ export class ShodhMemoryClient {
         });
 
         if (!response.ok) {
-          const text = await response.text();
-          throw new Error(`Shodh API error ${response.status}: ${text}`);
+          throw new Error(`Shodh API error ${response.status}${await errorCode(response)}`);
         }
 
         return (await response.json()) as T;
       } catch (err) {
-        lastError = err as Error;
+        // A parse error quotes the answer, which can hold stored memories.
+        lastError = err instanceof SyntaxError ? new Error("Shodh's answer is not valid JSON") : (err as Error);
 
         // Don't retry on abort (timeout)
         if (err instanceof DOMException && err.name === "AbortError") {
@@ -265,10 +266,7 @@ export class ShodhMemoryClient {
     );
 
     if (response.failed > 0) {
-      console.warn(
-        `[shodh] Batch remember: ${response.created} created, ${response.failed} failed`,
-        response.errors
-      );
+      console.warn(`[shodh] Batch remember: ${response.created} created, ${response.failed} failed`);
     }
 
     return response.memory_ids;
@@ -320,7 +318,7 @@ export class ShodhMemoryClient {
       `/api/forget/${encodeURIComponent(memoryId)}?user_id=${encodeURIComponent(userId)}`,
       "DELETE"
     );
-    if (response?.success === false) throw new Error("Shodh did not delete the memory");
+    if (response?.success !== true) throw new Error("Shodh did not delete the memory");
   }
 
   /**
@@ -500,12 +498,11 @@ export class ShodhMemoryStore {
    * cleared when it isn't.
    */
   async clearUserFacts(userId: string): Promise<number> {
-    const { own, foreign } = splitByOwner(await this.shodh.listAll(userId));
-    const failed =
-      (await this.deleteAll(userId, own)) +
-      (this.dedicated ? await this.deleteAll(userId, foreign) : 0);
+    const listing = await this.shodh.listAll(userId);
+    const facts = listing.filter(({ tags }) => Array.isArray(tags) && tags.includes(OWN_TAG));
+    const failed = await this.deleteAll(userId, this.dedicated ? listing : facts);
     if (failed > 0) throw new Error(`${failed} stored memories could not be deleted. Try again.`);
-    return own.length;
+    return facts.length;
   }
 
   /**
@@ -520,13 +517,13 @@ export class ShodhMemoryStore {
     let failed = 0;
     for (const userId of await this.shodh.listUsers()) {
       try {
-        const { foreign } = splitByOwner(await this.shodh.listAll(userId));
+        const foreign = foreignIds(await this.shodh.listAll(userId)).map((id) => ({ id }));
         const missed = await this.deleteAll(userId, foreign);
         removed += foreign.length - missed;
         failed += missed;
       } catch (err) {
         // One unreadable memory must not keep the others from being cleaned.
-        console.warn(`[memory] Could not check one memory for leftovers: ${reasonOnly(err)}`);
+        console.warn(`[memory] Could not check one memory for leftovers: ${String(err)}`);
       }
     }
     if (removed > 0) console.log(`[memory] Removed ${removed} stored entries that are not facts`);
@@ -536,10 +533,10 @@ export class ShodhMemoryStore {
   }
 
   /** Delete the given entries; returns how many could not be deleted. */
-  private async deleteAll(userId: string, ids: string[]): Promise<number> {
+  private async deleteAll(userId: string, entries: { id: unknown }[]): Promise<number> {
     let failed = 0;
-    for (const id of ids) {
-      if (!(await this.deleteFact(userId, id))) failed++;
+    for (const id of new Set(entries.map((entry) => entry.id))) {
+      if (typeof id !== "string" || id === "" || !(await this.deleteFact(userId, id))) failed++;
     }
     return failed;
   }
