@@ -330,7 +330,7 @@ describe("ShodhMemoryClient", () => {
     ])("doesn't pass on the text of %s", async (_name, answer, message) => {
       vi.useFakeTimers();
       mockFetch.mockResolvedValue(answer);
-      const result = client.listAll("user-1").catch((err) => err.message);
+      const result = client.list("user-1").catch((err) => err.message);
       await vi.runAllTimersAsync();
       expect(await result).toBe(message);
       mockFetch.mockReset();
@@ -490,7 +490,7 @@ describe("ShodhMemoryStore", () => {
 
     /** A Shodh that really holds entries per user and really deletes them. */
     function fakeShodh(users: Record<string, Entry[]>, broken: string[] = []) {
-      mockFetch.mockImplementation(async (url: string, init: { method: string }) => {
+      mockFetch.mockImplementation(async (url: string, init: { method: string; body?: string }) => {
         const { pathname, searchParams } = new URL(url);
         const reply = (body: unknown) => ({ ok: true, json: async () => body });
         // Timeouts are the one failure the client does not retry.
@@ -499,7 +499,15 @@ describe("ShodhMemoryStore", () => {
         if (rest === undefined && init.method === "GET" && call === "users") return reply(Object.keys(users));
         if (rest === undefined && init.method === "GET" && call === "list") {
           if (broken.includes(arg)) return fail();
-          return reply({ memories: users[arg].slice(0, Number(searchParams.get("limit") ?? 100)) });
+          // Like Shodh 0.2.0: never more than 1000, with the real number in `total`.
+          const limit = Math.min(1000, Number(searchParams.get("limit") ?? 100));
+          return reply({ memories: users[arg].slice(0, limit), total: users[arg].length });
+        }
+        if (init.method === "POST" && call === "recall" && arg === "tags") {
+          const { user_id, limit } = JSON.parse(init.body!);
+          if (limit > 10_000) return { ok: false, status: 400, text: async () => "" };
+          const tagged = users[user_id].filter((m) => Array.isArray(m.tags) && m.tags.includes("home-mind"));
+          return reply({ memories: tagged.slice(0, limit), count: tagged.length });
         }
         if (rest === undefined && init.method === "DELETE" && call === "forget") {
           if (broken.includes(arg)) return fail();
@@ -553,7 +561,7 @@ describe("ShodhMemoryStore", () => {
     it("says so when an entry could not be removed", async () => {
       fakeShodh({ default: [LEFTOVER] }, ["leftover"]);
       await dedicated().removeForeignEntries();
-      expect(String(warn.mock.calls)).toContain("1 leftover entries could not be removed");
+      expect(String(warn.mock.calls)).toContain("1 entries could not be checked or removed");
     });
 
     it("touches nothing on a Shodh that may be shared", async () => {
@@ -562,11 +570,35 @@ describe("ShodhMemoryStore", () => {
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
-    it("clears a whole memory, past the first hundred and leftovers included", async () => {
-      const facts = Array.from({ length: 150 }, (_, i) => ({ id: `f${i}`, tags: ["home-mind"] }));
-      const shodh = fakeShodh({ default: [...facts, LEFTOVER], ana: [FACT] });
-      expect(await dedicated().clearUserFacts("default")).toBe(150);
+    /** More entries than Shodh puts in one list. */
+    const many = (prefix: string, tags: string[]) =>
+      Array.from({ length: 1200 }, (_, i) => ({ id: `${prefix}${i}`, tags }));
+
+    it("removes them past the thousand Shodh lists at once", async () => {
+      const shodh = fakeShodh({ default: [...many("old", []), FACT] });
+      await dedicated().removeForeignEntries();
+      expect(shodh.default).toEqual([FACT]);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("says so when facts fill the list and the rest can't be checked", async () => {
+      const shodh = fakeShodh({ default: [...many("fact", ["home-mind"]), LEFTOVER] });
+      await dedicated().removeForeignEntries();
+      expect(shodh.default).toHaveLength(1201);
+      expect(String(warn.mock.calls)).toContain("201 entries could not be checked or removed");
+    });
+
+    it("clears a whole memory, however large and leftovers included", async () => {
+      const shodh = fakeShodh({ default: [...many("old", []), ...many("fact", ["home-mind"])], ana: [FACT] });
+      expect(await dedicated().clearUserFacts("default")).toBe(1200);
       expect(shodh).toEqual({ default: [], ana: [FACT] });
+    });
+
+    it("finds our facts behind a thousand entries of other tools", async () => {
+      const theirs = many("theirs", []);
+      const shodh = fakeShodh({ default: [...theirs, ...many("fact", ["home-mind"])] });
+      expect(await store.clearUserFacts("default")).toBe(1200);
+      expect(shodh.default).toEqual(theirs);
     });
 
     it("clears only our facts on a Shodh that may be shared", async () => {

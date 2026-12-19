@@ -95,8 +95,11 @@ export interface ShodhConfig {
 /** Written on every fact this server has ever stored. */
 const OWN_TAG = "home-mind";
 
-/** /api/list stops at 100 without an explicit limit. */
-const LIST_ALL = 100_000;
+/** The most /api/list returns (Shodh 0.2.0); without an explicit limit it stops at 100. */
+const MAX_LISTED = 1000;
+
+/** The highest limit /api/recall/tags accepts. */
+const MAX_RECALLED = 10_000;
 
 /**
  * The entries we can be sure are not facts of ours. Deleting can't be undone,
@@ -290,13 +293,18 @@ export class ShodhMemoryClient {
     return this.request<string[]>("/api/users");
   }
 
-  /** Everything stored for a user, including entries that are not our facts. */
-  async listAll(userId: string): Promise<ShodhListedMemory[]> {
-    const response = await this.request<{ memories: ShodhListedMemory[] }>(
-      `/api/list/${encodeURIComponent(userId)}?limit=${LIST_ALL}`
+  /**
+   * What is stored for a user, including entries that are not our facts: the
+   * first thousand, and how many more there are.
+   */
+  async list(userId: string): Promise<{ memories: ShodhListedMemory[]; more: number }> {
+    const { memories, total } = await this.request<{ memories: ShodhListedMemory[]; total: number }>(
+      `/api/list/${encodeURIComponent(userId)}?limit=${MAX_LISTED}`
     );
-    if (!Array.isArray(response.memories)) throw new Error("Shodh returned no list of memories");
-    return response.memories;
+    if (!Array.isArray(memories) || typeof total !== "number") {
+      throw new Error("Shodh returned no list of memories");
+    }
+    return { memories, more: Math.max(0, total - memories.length) };
   }
 
   /**
@@ -498,10 +506,10 @@ export class ShodhMemoryStore {
    * cleared when it isn't.
    */
   async clearUserFacts(userId: string): Promise<number> {
-    const listing = await this.shodh.listAll(userId);
-    const facts = listing.filter(({ tags }) => Array.isArray(tags) && tags.includes(OWN_TAG));
-    const failed = await this.deleteAll(userId, this.dedicated ? listing : facts);
-    if (failed > 0) throw new Error(`${failed} stored memories could not be deleted. Try again.`);
+    const facts = await this.shodh.recallByTags(userId, MAX_RECALLED);
+    let left = await this.deleteAll(userId, facts);
+    if (this.dedicated) left = (await this.deleteListed(userId, (listed) => listed)).left;
+    if (left > 0) throw new Error(`${left} stored memories could not be deleted. Try again.`);
     return facts.length;
   }
 
@@ -514,21 +522,41 @@ export class ShodhMemoryStore {
   async removeForeignEntries(): Promise<void> {
     if (!this.dedicated) return;
     let removed = 0;
-    let failed = 0;
+    let left = 0;
     for (const userId of await this.shodh.listUsers()) {
       try {
-        const foreign = foreignIds(await this.shodh.listAll(userId)).map((id) => ({ id }));
-        const missed = await this.deleteAll(userId, foreign);
-        removed += foreign.length - missed;
-        failed += missed;
+        const result = await this.deleteListed(userId, (listed) => foreignIds(listed).map((id) => ({ id })));
+        removed += result.deleted;
+        left += result.left;
       } catch (err) {
         // One unreadable memory must not keep the others from being cleaned.
         console.warn(`[memory] Could not check one memory for leftovers: ${String(err)}`);
       }
     }
     if (removed > 0) console.log(`[memory] Removed ${removed} stored entries that are not facts`);
-    if (failed > 0) {
-      console.warn(`[memory] ${failed} leftover entries could not be removed; trying again at the next start`);
+    if (left > 0) {
+      console.warn(`[memory] ${left} entries could not be checked or removed; trying again at the next start`);
+    }
+  }
+
+  /**
+   * Delete what `pick` chooses from everything stored for a user. Shodh lists a
+   * thousand entries at most, so this lists again for as long as deleting brings
+   * further ones into view. `left` counts what could not be deleted or seen.
+   */
+  private async deleteListed(
+    userId: string,
+    pick: (listed: ShodhListedMemory[]) => { id: unknown }[]
+  ): Promise<{ deleted: number; left: number }> {
+    let deleted = 0;
+    let moreBefore = Infinity;
+    for (;;) {
+      const { memories, more } = await this.shodh.list(userId);
+      const picked = pick(memories);
+      const failed = await this.deleteAll(userId, picked);
+      deleted += picked.length - failed;
+      if (more === 0 || more >= moreBefore) return { deleted, left: failed + more };
+      moreBefore = more;
     }
   }
 
