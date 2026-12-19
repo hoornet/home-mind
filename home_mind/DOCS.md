@@ -47,11 +47,11 @@ Finally set Home Mind as the conversation agent under
 | Option | Description |
 |---|---|
 | `llm_provider` | `anthropic` (Claude), `openai`, or `ollama` for local inference. |
-| `llm_model` | Model name. Leave empty for the default, `claude-haiku-4-5-20251001`. Ollama needs an explicit model. |
+| `llm_model` | Model name. Leave empty for the default, `claude-haiku-5-5`. Ollama needs an explicit model. |
 | `anthropic_api_key` | Required for `anthropic`. From [console.anthropic.com](https://console.anthropic.com/). |
 | `openai_api_key` | Required for `openai`. |
 | `openai_base_url` | Override for OpenAI-compatible endpoints. |
-| `openai_max_tokens` | Response cap for OpenAI. |
+| `openai_max_tokens` | Room for picking out facts to remember with `openai` or `ollama`, in tokens. Default 4096. |
 | `reasoning_effort` | `none`, `minimal`, `low`, `medium` or `high`, sent as `reasoning_effort` on OpenAI-compatible calls. Leave empty to not send it. Newer OpenAI models such as `gpt-6-luna` refuse tools on this API unless it is `none`; Gemini works best with `low`. A model that rejects the setting gets it no more. |
 | `ollama_base_url` | Required for `ollama`, e.g. `http://192.168.1.10:11434/v1`. |
 
@@ -61,7 +61,7 @@ Finally set Home Mind as the conversation agent under
 |---|---|---|
 | `custom_prompt` | — | Extra system prompt. Gives the assistant a name and personality. |
 | `action_done_reply` | `Done.` | What the assistant says when it has carried out an action but the model added no words of its own, which some OpenAI-compatible models such as Gemini often do. Set it in the language you speak to it, e.g. `Hotovo.` or `Erledigt.`. Used with the `openai` and `ollama` providers. |
-| `max_output_tokens` | — | How much room one written answer gets, in tokens. Leave it empty and Home Mind chooses. Raise it if long answers stop before they finish, which is most likely when you ask about several sensors at once or over a long period. Spoken answers are not affected. |
+| `max_output_tokens` | — | How much room one answer gets, in tokens. Leave it empty and Home Mind chooses. Raise it if long answers stop before they finish, which is most likely when you ask about several sensors at once or over a long period. Spoken answers stay short whatever you set here. |
 | `device_overrides` | — | JSON of per-entity light capability overrides, e.g. `{"light.kitchen": {"whiteMethod": "rgb_white"}}`. Use when a light reports the wrong colour modes. |
 | `layout_from_exposed` | on | Build the home layout from the entities exposed to Assist (Settings, Voice assistants, Expose). Off filters by device type instead. |
 | `tools_from_exposed` | on | The assistant can read and control only the entities exposed to Assist, like Home Assistant's own agent; if nothing is exposed, it reaches nothing. Turn off to let it reach every entity in the house. Either way it sticks to everyday device control: it never restarts Home Assistant, the host or add-ons, runs shell or REST commands or MQTT, or uses other integrations' own services; put those in an exposed script if you want it to run them. |

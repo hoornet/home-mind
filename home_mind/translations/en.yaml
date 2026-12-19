@@ -19,7 +19,9 @@ configuration:
     description: Override for OpenAI-compatible endpoints. Leave empty for OpenAI itself.
   openai_max_tokens:
     name: OpenAI max tokens
-    description: Upper limit on the response length.
+    description: >-
+      Room for picking out facts to remember, in tokens. Leave empty for the
+      default, 4096.
   reasoning_effort:
     name: Reasoning effort
     description: >-
@@ -61,11 +63,11 @@ configuration:
   max_output_tokens:
     name: Maximum answer length
     description: >-
-      How much room one written answer gets, counted in tokens. Leave this empty
+      How much room one answer gets, counted in tokens. Leave this empty
       and Home Mind chooses for you. Raise it if long answers stop before they
       finish, which is most likely when you ask about several sensors at once or
-      over a long period. Longer answers cost a little more. Spoken answers are
-      not affected and stay short, because they are read out loud.
+      over a long period. Longer answers cost a little more. Spoken answers
+      stay short whatever you set here, because they are read out loud.
   device_overrides:
     name: Device overrides
     description: >-

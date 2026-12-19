@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.7
+
+- **Claude Haiku 5.5 is the new default model** if you use an Anthropic key and haven't chosen a model yourself. It stores what you ask it to remember more reliably, answers about as fast, and costs a tenth as much per token for requests up to 100,000 tokens. To stay on the old one, set the model to `claude-haiku-4-5-20251001`.
+- **Spoken questions about history get an answer.** Questions across several sensors, such as "which room was the most humid this week?", often ended in silence or "I ran out of room". Spoken answers now have enough room for the model to think first, and they stay short.
+- **A message with many facts no longer loses them.** Telling the assistant many things at once could leave all of them unsaved.
+- If you use a local model with a small context window and it now refuses requests as too long, lower the maximum answer length and `openai_max_tokens`. Server 0.22.7.
+
 ## 0.22.6
 
 - **Long-term memory now holds only the facts the assistant remembers.** Until now each message was passed to the memory engine to look for related memories, and the engine sometimes kept a message itself. Such messages didn't show up among the memories, and "forget" didn't remove them. Messages are no longer passed on, and the ones that were kept are removed when the add-on starts. The memories it lists for you stay. Older Home Assistant backups and the memory engine's own files can still hold traces of removed messages. No settings to change. Server 0.22.5.
