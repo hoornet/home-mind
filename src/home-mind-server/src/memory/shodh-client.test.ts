@@ -601,6 +601,22 @@ describe("ShodhMemoryStore", () => {
       expect(shodh.default).toEqual(theirs);
     });
 
+    it("clears more facts than Shodh returns at once, on a Shodh that may be shared", async () => {
+      const facts = Array.from({ length: 10_001 }, (_, i) => ({ id: `fact${i}`, tags: ["home-mind"] }));
+      const shodh = fakeShodh({ default: [LEFTOVER, ...facts] });
+      expect(await store.clearUserFacts("default")).toBe(10_001);
+      expect(shodh.default).toEqual([LEFTOVER]);
+    });
+
+    it("stops with an error when Shodh keeps returning facts it says are deleted", async () => {
+      const facts = Array.from({ length: 10_000 }, (_, i) => ({ id: `fact${i}`, tags: ["home-mind"] }));
+      mockFetch.mockImplementation(async (url: string) => ({
+        ok: true,
+        json: async () => (url.includes("/api/forget/") ? { success: true } : { memories: facts, count: facts.length }),
+      }));
+      await expect(store.clearUserFacts("default")).rejects.toThrow("10000 stored memories");
+    });
+
     it("clears only our facts on a Shodh that may be shared", async () => {
       const theirs = { id: "theirs", tags: "other-home-mind-backup" };
       const shodh = fakeShodh({ default: [FACT, LEFTOVER, theirs] });

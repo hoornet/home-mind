@@ -506,11 +506,21 @@ export class ShodhMemoryStore {
    * cleared when it isn't.
    */
   async clearUserFacts(userId: string): Promise<number> {
-    const facts = await this.shodh.recallByTags(userId, MAX_RECALLED);
-    let left = await this.deleteAll(userId, facts);
+    const tried = new Set<string>();
+    let left: number;
+    for (;;) {
+      const facts = await this.shodh.recallByTags(userId, MAX_RECALLED);
+      // Deleted a moment ago and still here: going on would never end.
+      left = facts.filter((fact) => tried.has(fact.id)).length;
+      if (left > 0) break;
+      left = await this.deleteAll(userId, facts);
+      for (const fact of facts) tried.add(fact.id);
+      // A full answer means there can be more behind it.
+      if (left > 0 || facts.length < MAX_RECALLED) break;
+    }
     if (this.dedicated) left = (await this.deleteListed(userId, (listed) => listed)).left;
     if (left > 0) throw new Error(`${left} stored memories could not be deleted. Try again.`);
-    return facts.length;
+    return tried.size;
   }
 
   /**

@@ -2,6 +2,13 @@
 
 All notable changes to Home Mind are documented here.
 
+## [0.22.6] - 2026-12-19
+
+### Fixed (memory/shodh-client.ts)
+- Clearing a user's memory through the API now also clears all of it when there are more than 10,000 facts and `SHODH_DEDICATED` is off. 0.22.5 stopped at 10,000 and still reported success. The add-on is not affected.
+
+No configuration change.
+
 ## [0.22.5] - 2026-12-19
 
 ### Fixed (memory/shodh-client.ts)
