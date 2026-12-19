@@ -392,7 +392,7 @@ describe("OpenAIFactExtractor", () => {
       });
     });
 
-    it("uses default max_tokens=1000 when not configured", async () => {
+    it("leaves room for thinking when no limit is configured", async () => {
       mockCreate.mockResolvedValue({
         choices: [{ message: { content: "[]" } }],
       });
@@ -400,7 +400,7 @@ describe("OpenAIFactExtractor", () => {
 
       await ext.extract("u", "a", []);
 
-      expect(mockCreate.mock.calls[0][0].max_tokens).toBe(1000);
+      expect(mockCreate.mock.calls[0][0].max_tokens).toBe(4096);
     });
 
     it("uses the configured max_tokens override", async () => {

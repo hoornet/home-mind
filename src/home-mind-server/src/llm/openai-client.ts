@@ -15,8 +15,7 @@ import {
   readUsage,
   describeUsage,
   spentBudgetOnReasoning,
-  WRITTEN_OUTPUT_CAP,
-  VOICE_OUTPUT_CAP,
+  OUTPUT_CAP,
   TRUNCATION_NOTICE,
   VOICE_TRUNCATION_NOTICE,
   type TokenUsage,
@@ -137,7 +136,7 @@ export class OpenAIChatEngine implements IChatEngine {
     }
 
     // 5. Stream and handle tool call loop
-    let result = await this.streamCompletion(messages, isVoice, onChunk);
+    let result = await this.streamCompletion(messages, onChunk);
 
     let iterations = 0;
     // Whether every tool in the latest round succeeded; gates ACTION_DONE_REPLY.
@@ -209,7 +208,7 @@ export class OpenAIChatEngine implements IChatEngine {
           `[llm] tool loop hit ${MAX_TOOL_ITERATIONS} iterations — forcing a final answer`
         );
       }
-      result = await this.streamCompletion(messages, isVoice, onChunk, forceAnswer);
+      result = await this.streamCompletion(messages, onChunk, forceAnswer);
       if (forceAnswer) break;
     }
 
@@ -310,14 +309,8 @@ export class OpenAIChatEngine implements IChatEngine {
     };
   }
 
-  /** Ceiling on one reply; see WRITTEN_OUTPUT_CAP for why it is what it is. */
-  private maxOutputTokens(isVoice: boolean): number {
-    return this.config.maxOutputTokens ?? (isVoice ? VOICE_OUTPUT_CAP : WRITTEN_OUTPUT_CAP);
-  }
-
   private async streamCompletion(
     messages: OpenAI.ChatCompletionMessageParam[],
-    isVoice: boolean,
     onChunk?: StreamCallback,
     disableTools = false
   ): Promise<{
@@ -326,7 +319,7 @@ export class OpenAIChatEngine implements IChatEngine {
     toolCalls: FunctionToolCall[];
     usage?: TokenUsage;
   }> {
-    const cap = this.maxOutputTokens(isVoice);
+    const cap = this.config.maxOutputTokens ?? OUTPUT_CAP;
     const stream = await withTokenCap(this.config.llmModel, cap, (capParam) =>
       withReasoningEffort(this.config.llmModel, this.config.reasoningEffort, (reasoning) =>
         this.client.chat.completions.create({

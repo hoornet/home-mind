@@ -59,8 +59,8 @@ const ConfigSchema = z
     // Custom prompt
     customPrompt: z.string().optional(),
 
-    // Ceiling on one written reply, in tokens. Unset means the engine's own
-    // default (WRITTEN_OUTPUT_CAP). Spoken replies keep their short cap.
+    // Ceiling on one reply, in tokens. Unset means the engine's own
+    // default (OUTPUT_CAP).
     maxOutputTokens: z.coerce.number().int().min(1).optional(),
 
     // Per-entity device capability overrides (JSON, for devices with incorrect HA-reported modes)

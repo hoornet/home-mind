@@ -77,18 +77,20 @@ export function spentBudgetOnReasoning(usage: TokenUsage | undefined): boolean {
 }
 
 /**
- * Default ceilings on one reply, shared by both engines.
+ * Default ceiling on one reply, written or spoken, shared by both engines.
  *
- * Spoken answers stay short because they are read out loud. Written answers
- * get 8192 because this budget is shared with reasoning nobody sees, and
- * reasoning grows with the prompt: measured on a real house, an analytical
- * question across a dozen sensors built an 81k-token prompt and the model then
- * spent its entire allowance thinking, writing not one visible word. A ceiling
- * is not a reservation, so a 300-token reply still costs 300; raising this only
- * changes what happens to the answers that would otherwise be cut off.
+ * This budget is shared with reasoning nobody sees, and reasoning grows with
+ * the prompt: measured on a real house, an analytical question across a dozen
+ * sensors built an 81k-token prompt and the model then spent its entire
+ * allowance thinking, writing not one visible word. A ceiling is not a
+ * reservation, so a 300-token reply still costs 300; raising this only changes
+ * what happens to the answers that would otherwise be cut off.
+ *
+ * Spoken answers are kept short by the voice prompt, not by a lower ceiling.
+ * They used to have 500, which left most history questions without an answer:
+ * the thinking and the tool calls alone needed more than that.
  */
-export const WRITTEN_OUTPUT_CAP = 8192;
-export const VOICE_OUTPUT_CAP = 500;
+export const OUTPUT_CAP = 8192;
 
 /**
  * Appended when a reply stopped because it ran out of room. A plain sentence,

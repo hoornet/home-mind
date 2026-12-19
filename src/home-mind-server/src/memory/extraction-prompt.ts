@@ -1,3 +1,11 @@
+/**
+ * Room for the facts and for the thinking before them, on every provider. If it
+ * runs out the JSON is cut off and every fact in the message is lost, so be
+ * generous: twelve facts took up to 1,300 tokens on Haiku 5.5. Unused room
+ * costs nothing.
+ */
+export const EXTRACTION_OUTPUT_CAP = 4096;
+
 export const EXTRACTION_PROMPT = `You are a memory extraction assistant for a smart home AI. Analyze this conversation and extract ONLY long-term facts worth remembering about the user and their home.
 
 Categories (use exactly these):
