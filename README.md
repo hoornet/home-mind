@@ -381,10 +381,10 @@ OPENAI_RESPONSE_FORMAT=json_object
 
 That sends `response_format: { type: "json_object" }` on fact-extraction calls only. Chat returns free-form text and ignores it. It's off by default because not all OpenAI-compatible providers accept the field, so turning it on globally would break them. Available since **v0.15.4** ([#21](https://github.com/hoornet/home-mind/issues/21)).
 
-If replies come back truncated on a local model, raise the completion cap too:
+If the log says a fact extraction response is not valid JSON because it was cut off, raise the room for it (4096 tokens by default):
 
 ```bash
-OPENAI_MAX_TOKENS=2048
+OPENAI_MAX_TOKENS=8192
 ```
 
 Note that this error string is our own generic fallback in the HA integration, and it fires for *any* empty response field, so it doesn't by itself prove the JSON format is the cause. Run with `LOG_LEVEL=debug` and look at what the model actually returned before changing settings.

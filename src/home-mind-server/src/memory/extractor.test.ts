@@ -63,6 +63,21 @@ describe("FactExtractor", () => {
     expect(facts).toHaveLength(1);
   });
 
+  it("leaves room for thinking and says so when it ran out anyway", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockCreate.mockResolvedValue({
+      content: [{ type: "text", text: '[{"content": "User' }],
+      stop_reason: "max_tokens",
+    });
+
+    expect(await extractor.extract("I like 22°C", "Noted.")).toEqual([]);
+    expect(mockCreate.mock.calls.at(-1)![0].max_tokens).toBe(4096);
+    expect(String(warned.mock.calls)).toContain("ran out of room");
+    warned.mockRestore();
+    logged.mockRestore();
+  });
+
   it("returns no facts when the reply holds no text", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     mockCreate.mockResolvedValue({

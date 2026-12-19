@@ -96,7 +96,7 @@ describe("LLMClient (Anthropic engine)", () => {
     expect(vi.mocked(memory.getFactsWithinTokenLimit).mock.calls).toEqual([["u", 1500]]);
   });
 
-  it("uses the shared written ceiling by default", async () => {
+  it("uses the shared ceiling by default", async () => {
     mockStream.mockReturnValue(
       finalMessage({ content: [{ type: "text", text: "Hello" }] })
     );
@@ -104,12 +104,12 @@ describe("LLMClient (Anthropic engine)", () => {
     expect(mockStream.mock.calls[0][0].max_tokens).toBe(8192);
   });
 
-  it("uses the shared spoken ceiling for voice", async () => {
+  it("gives a spoken answer the same room, because thinking counts too", async () => {
     mockStream.mockReturnValue(
       finalMessage({ content: [{ type: "text", text: "Hello" }] })
     );
     await engine.chat({ message: "Hi", userId: "u", isVoice: true });
-    expect(mockStream.mock.calls[0][0].max_tokens).toBe(500);
+    expect(mockStream.mock.calls[0][0].max_tokens).toBe(8192);
   });
 
   it("honours a configured ceiling over the default", async () => {
@@ -154,6 +154,31 @@ describe("LLMClient (Anthropic engine)", () => {
     expect(result.response).toBe("");
     expect(result.error?.code).toBe("MAX_TOKENS_TRUNCATED");
     expect(result.error?.hint).toMatch(/ran out of room/);
+  });
+
+  it("says why when the cap cut off a tool call and nothing was written", async () => {
+    mockStream.mockReturnValue(
+      finalMessage({
+        content: [{ type: "tool_use", id: "t1", name: "get_history", input: {} }],
+        stop_reason: "max_tokens",
+      })
+    );
+    const result = await engine.chat({ message: "Hi", userId: "u", isVoice: true });
+    expect(result.error?.code).toBe("MAX_TOKENS_TRUNCATED");
+  });
+
+  it("returns the text on both sides of a thinking block", async () => {
+    mockStream.mockReturnValue(
+      finalMessage({
+        content: [
+          { type: "text", text: "The attic is at 60%. " },
+          { type: "thinking", thinking: "", signature: "sig" },
+          { type: "text", text: "That is fine." },
+        ],
+      })
+    );
+    const result = await engine.chat({ message: "Hi", userId: "u" });
+    expect(result.response).toBe("The attic is at 60%. That is fine.");
   });
 
   it("attaches EMPTY_CONTENT for an empty reply that did not hit the cap", async () => {

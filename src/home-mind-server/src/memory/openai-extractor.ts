@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import type { ExtractedFact, Fact } from "./types.js";
 import type { IFactExtractor } from "../llm/interface.js";
-import { EXTRACTION_PROMPT, VALID_CATEGORIES } from "./extraction-prompt.js";
+import { EXTRACTION_OUTPUT_CAP, EXTRACTION_PROMPT, VALID_CATEGORIES } from "./extraction-prompt.js";
 import { withTokenCap } from "../llm/token-cap.js";
 import { withReasoningEffort, type ReasoningParam } from "../llm/reasoning-effort.js";
 
@@ -30,7 +30,7 @@ export class OpenAIFactExtractor implements IFactExtractor {
     });
     this.model = model;
     this.responseFormat = responseFormat;
-    this.maxTokens = maxTokens ?? 1000;
+    this.maxTokens = maxTokens ?? EXTRACTION_OUTPUT_CAP;
     this.reasoningEffort = reasoningEffort;
   }
 

@@ -8,7 +8,7 @@ const ConfigSchema = z
 
     // LLM
     llmProvider: z.enum(["anthropic", "openai", "ollama"]).default("anthropic"),
-    llmModel: z.string().default("claude-haiku-4-5-20251001"),
+    llmModel: z.string().default("claude-haiku-5-5"),
     anthropicApiKey: z.string().optional(),
     // OpenAI-compatible `reasoning_effort`. Thinking models (Gemini 3, GPT-5)
     // count it against the output cap, so voice turns want it low.
@@ -59,8 +59,8 @@ const ConfigSchema = z
     // Custom prompt
     customPrompt: z.string().optional(),
 
-    // Ceiling on one written reply, in tokens. Unset means the engine's own
-    // default (WRITTEN_OUTPUT_CAP). Spoken replies keep their short cap.
+    // Ceiling on one reply, in tokens. Unset means the engine's own
+    // default (OUTPUT_CAP).
     maxOutputTokens: z.coerce.number().int().min(1).optional(),
 
     // Per-entity device capability overrides (JSON, for devices with incorrect HA-reported modes)

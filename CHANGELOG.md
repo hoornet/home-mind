@@ -2,6 +2,21 @@
 
 All notable changes to Home Mind are documented here.
 
+## [0.22.7] - 2026-12-19
+
+### Changed (config.ts)
+- **Claude Haiku 5.5 is the new default model** for the `anthropic` provider, instead of Claude Haiku 4.5. It stores what you ask it to remember more reliably, answers about as fast, and costs a tenth as much per token for requests up to 100,000 tokens. If you set `LLM_MODEL` yourself, nothing changes. To stay on the old model, set `LLM_MODEL=claude-haiku-4-5-20251001`.
+
+### Fixed (llm/usage.ts, llm/client.ts, memory/)
+- **Spoken questions about history get an answer.** A spoken answer had room for 500 tokens, and the model's thinking and its tool calls count too. Questions across several sensors often ended in silence or "I ran out of room", on the old default model as well. Spoken answers now have the same room as written ones, and the voice prompt keeps them short. `MAX_OUTPUT_TOKENS` still overrides both.
+- **A message with many facts no longer loses them all.** Fact extraction had too little room for five or more facts from a model that thinks first. `OPENAI_MAX_TOKENS` still overrides the new default of 4096 on OpenAI-compatible providers.
+- If you run a local model with a small context window and its server now refuses requests as too long, lower the two limits: `MAX_OUTPUT_TOKENS` for answers and `OPENAI_MAX_TOKENS` for fact extraction.
+- With the `anthropic` provider, an answer cut off during a tool call now says why instead of coming back empty, and no part of an answer is dropped when the model thinks in the middle of it.
+
+### Changed (docker-compose.yml, .env.example)
+- `MEMORY_TOKEN_LIMIT` is 3000 here too, the default the documentation and the server already had. A value in your own `.env` still wins.
+- Seven settings from `.env` never reached the server with Docker Compose and do now: `OPENAI_RESPONSE_FORMAT`, `OPENAI_MAX_TOKENS`, `MAX_OUTPUT_TOKENS`, `MEMORY_CLEANUP_INTERVAL_HOURS`, `LAYOUT_FROM_EXPOSED`, `LAYOUT_DOMAINS` and `TOOLS_FROM_EXPOSED`. If one of them is in your `.env`, it takes effect with this version.
+
 ## [0.22.6] - 2026-12-19
 
 ### Fixed (memory/shodh-client.ts)

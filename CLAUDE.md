@@ -152,12 +152,12 @@ LLM config:
 - `LLM_PROVIDER` — `anthropic` (default), `openai`, or `ollama`
 - `REASONING_EFFORT` — optional `none|minimal|low|medium|high`, sent as `reasoning_effort` on OpenAI-compatible calls (chat and extraction). A model that rejects the parameter with a 400 is remembered and gets it no more, so one setting is safe across models
 - `ACTION_DONE_REPLY` — what the OpenAI engine answers when the model ran tools but wrote nothing (Gemini often does); default `Done.`, set it in the user's language
-- `LLM_MODEL` — model ID (default: `claude-haiku-4-5-20251001`; must be set explicitly for Ollama)
+- `LLM_MODEL` — model ID (default: `claude-haiku-5-5`; must be set explicitly for Ollama)
 - `ANTHROPIC_API_KEY` — required when `LLM_PROVIDER=anthropic`
 - `OPENAI_API_KEY` — required when `LLM_PROVIDER=openai`
 - `OPENAI_BASE_URL` — optional, for OpenAI-compatible APIs (Azure, local proxies)
 - `OPENAI_RESPONSE_FORMAT` — optional, `json_object`. Sends `response_format: {type:"json_object"}` on **fact-extraction calls only** (chat returns prose and ignores it). Off by default because not every OpenAI-compatible provider accepts the field. Fixes empty extractor responses on strict endpoints — qwen3.x in particular. Shipped v0.15.4 (#21)
-- `OPENAI_MAX_TOKENS` — optional completion cap. The default is tight enough to truncate some local models; #21 raised it to 2048 in practice
+- `OPENAI_MAX_TOKENS` — optional output cap for fact extraction. The default is 4096, because a model's thinking counts too; the old 500 and 1000 lost every fact of a longer message
 - `OLLAMA_BASE_URL` — optional, Ollama API endpoint (default: `http://localhost:11434/v1`)
 
 Optional: `PORT` (default 3100), `API_TOKEN` (bearer token for auth — when set, all endpoints except health require it), `HA_SKIP_TLS_VERIFY`, `MEMORY_TOKEN_LIMIT` (default 3000), `LOG_LEVEL`, `CONVERSATION_STORAGE` (`memory` | `sqlite`, default `memory`), `CONVERSATION_DB_PATH` (default `/data/conversations.db`, only used when `CONVERSATION_STORAGE=sqlite`), `CUSTOM_PROMPT` (server-level default custom system prompt), `LAYOUT_FROM_EXPOSED` (default `true`; build the home layout from the entities exposed to Assist, falling back to `LAYOUT_DOMAINS`), `TOOLS_FROM_EXPOSED` (default `true`; bound `get_state` / `get_entities` / `search_entities` / `get_history` / `call_service` to the entities exposed to Assist, as Home Assistant's own agent does — `false` lets the tools reach the whole house), `LAYOUT_DOMAINS` (comma-separated entity domains kept in the home layout; `all` disables filtering), `TZ` (timezone for the Docker container, default `Europe/Prague` in docker-compose; Node.js uses this for `toLocaleString()` so the LLM sees correct local time)

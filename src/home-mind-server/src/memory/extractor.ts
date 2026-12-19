@@ -1,13 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { ExtractedFact, Fact } from "./types.js";
 import type { IFactExtractor } from "../llm/interface.js";
-import { EXTRACTION_PROMPT, VALID_CATEGORIES } from "./extraction-prompt.js";
+import { EXTRACTION_OUTPUT_CAP, EXTRACTION_PROMPT, VALID_CATEGORIES } from "./extraction-prompt.js";
 
 export class FactExtractor implements IFactExtractor {
   private client: Anthropic;
   private model: string;
 
-  constructor(apiKey: string, model: string = "claude-haiku-4-5-20251001") {
+  constructor(apiKey: string, model: string = "claude-haiku-5-5") {
     this.client = new Anthropic({ apiKey });
     this.model = model;
   }
@@ -41,9 +41,13 @@ ${JSON.stringify(factsJson, null, 2)}`;
 
       const response = await this.client.messages.create({
         model: this.model,
-        max_tokens: 500,
+        max_tokens: EXTRACTION_OUTPUT_CAP,
         messages: [{ role: "user", content: prompt }],
       });
+
+      if (response.stop_reason === "max_tokens") {
+        console.warn(`[memory] Fact extraction ran out of room (${EXTRACTION_OUTPUT_CAP} tokens), facts may be lost`);
+      }
 
       // Read every text block, not content[0]: models that think by default
       // (Haiku 5.5, Opus 5.5) put a thinking block first.
