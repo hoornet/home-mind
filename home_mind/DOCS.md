@@ -47,7 +47,7 @@ Finally set Home Mind as the conversation agent under
 | Option | Description |
 |---|---|
 | `llm_provider` | `anthropic` (Claude), `openai`, or `ollama` for local inference. |
-| `llm_model` | Model name. Leave empty for the default, `claude-haiku-4-5-20251001`. Ollama needs an explicit model. |
+| `llm_model` | Model name. Leave empty for the default, `claude-haiku-5-5`. Ollama needs an explicit model. |
 | `anthropic_api_key` | Required for `anthropic`. From [console.anthropic.com](https://console.anthropic.com/). |
 | `openai_api_key` | Required for `openai`. |
 | `openai_base_url` | Override for OpenAI-compatible endpoints. |

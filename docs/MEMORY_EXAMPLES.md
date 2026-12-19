@@ -234,10 +234,10 @@ No other Home Assistant AI integration can do this.
 ### For Developers
 
 1. **Memory Architecture**
-   - Fact extraction uses Claude Haiku 4.5 (`claude-haiku-4-5-20251001`) — runs async after each response
+   - Fact extraction uses Claude Haiku 5.5 (`claude-haiku-5-5`) — runs async after each response
    - Facts stored in Shodh Memory with semantic search and Hebbian learning
-   - Facts retrieved via semantic similarity to the current message
-   - `MEMORY_TOKEN_LIMIT` controls how many fact tokens are included in context (default 1500)
+   - Stored facts are loaded for every message, as many as fit the token limit
+   - `MEMORY_TOKEN_LIMIT` controls how many fact tokens are included in context (default 3000)
 
 2. **Memory Works Best With**
    - Factual information (baselines, preferences, device names)
@@ -245,7 +245,7 @@ No other Home Assistant AI integration can do this.
    - Repeated patterns and routines
 
 3. **Memory Limitations**
-   - Limited by `MEMORY_TOKEN_LIMIT` (default 1500 tokens)
+   - Limited by `MEMORY_TOKEN_LIMIT` (default 3000 tokens)
    - Shodh applies natural decay — infrequently accessed facts fade over time
    - Complex logic may not persist perfectly
 
@@ -264,7 +264,7 @@ Configuration is via environment variables (see `.env.example`):
 
 - `SHODH_URL` — Shodh Memory service URL
 - `SHODH_API_KEY` — API key for Shodh
-- `MEMORY_TOKEN_LIMIT` — Max tokens of facts to include in context (default 1500)
+- `MEMORY_TOKEN_LIMIT` — Max tokens of facts to include in context (default 3000)
 
 Fact categories: `baseline`, `preference`, `identity`, `device`, `pattern`, `correction`
 
@@ -296,7 +296,7 @@ Fact categories: `baseline`, `preference`, `identity`, `device`, `pattern`, `cor
 
 ## Known Limitations
 
-1. **Token Budget**: Limited by `MEMORY_TOKEN_LIMIT` (default 1500 tokens)
+1. **Token Budget**: Limited by `MEMORY_TOKEN_LIMIT` (default 3000 tokens)
 2. **Scope**: Memory is per-user (not shared across users)
 3. **Persistence**: Stored in Shodh Memory (runs as Docker service alongside server)
 

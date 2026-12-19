@@ -8,7 +8,7 @@ const ConfigSchema = z
 
     // LLM
     llmProvider: z.enum(["anthropic", "openai", "ollama"]).default("anthropic"),
-    llmModel: z.string().default("claude-haiku-4-5-20251001"),
+    llmModel: z.string().default("claude-haiku-5-5"),
     anthropicApiKey: z.string().optional(),
     // OpenAI-compatible `reasoning_effort`. Thinking models (Gemini 3, GPT-5)
     // count it against the output cap, so voice turns want it low.

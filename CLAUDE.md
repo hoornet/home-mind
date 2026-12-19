@@ -152,7 +152,7 @@ LLM config:
 - `LLM_PROVIDER` — `anthropic` (default), `openai`, or `ollama`
 - `REASONING_EFFORT` — optional `none|minimal|low|medium|high`, sent as `reasoning_effort` on OpenAI-compatible calls (chat and extraction). A model that rejects the parameter with a 400 is remembered and gets it no more, so one setting is safe across models
 - `ACTION_DONE_REPLY` — what the OpenAI engine answers when the model ran tools but wrote nothing (Gemini often does); default `Done.`, set it in the user's language
-- `LLM_MODEL` — model ID (default: `claude-haiku-4-5-20251001`; must be set explicitly for Ollama)
+- `LLM_MODEL` — model ID (default: `claude-haiku-5-5`; must be set explicitly for Ollama)
 - `ANTHROPIC_API_KEY` — required when `LLM_PROVIDER=anthropic`
 - `OPENAI_API_KEY` — required when `LLM_PROVIDER=openai`
 - `OPENAI_BASE_URL` — optional, for OpenAI-compatible APIs (Azure, local proxies)

@@ -2,6 +2,11 @@
 
 All notable changes to Home Mind are documented here.
 
+## [0.22.7] - 2026-12-19
+
+### Changed (config.ts)
+- **Claude Haiku 5.5 is the new default model** for the `anthropic` provider, instead of Claude Haiku 4.5. It stores what you ask it to remember more reliably, answers about as fast, and costs a tenth as much per token for requests up to 100,000 tokens. If you set `LLM_MODEL` yourself, nothing changes. To stay on the old model, set `LLM_MODEL=claude-haiku-4-5-20251001`.
+
 ## [0.22.6] - 2026-12-19
 
 ### Fixed (memory/shodh-client.ts)
