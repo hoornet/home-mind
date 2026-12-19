@@ -21,7 +21,7 @@ Current Home Assistant AI integrations suffer from:
 
 Home Mind provides:
 
-- **Cognitive memory** with semantic search and natural decay (via Shodh Memory)
+- **Long-term memory** of facts about you and your home (via Shodh Memory)
 - **Learning** from corrections and user preferences
 - **Forgetting on request.** "forget that my canary word is bumblebee"; it quotes the exact memory back and waits for your yes
 - **Voice control** via HA Assist (Wyoming protocol)

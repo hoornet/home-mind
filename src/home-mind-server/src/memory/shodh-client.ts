@@ -39,8 +39,8 @@ interface ShodhExperience {
 
 interface ShodhMemory {
   id: string;
-  experience?: ShodhExperience; // present in /api/recall and /api/recall/tags
-  // Flat fields from /api/proactive_context (no experience wrapper)
+  experience?: ShodhExperience;
+  // Some endpoints return these flat, without the experience wrapper
   content?: string;
   memory_type?: string;
   tags?: string[];
@@ -68,11 +68,11 @@ interface ShodhBatchRememberResponse {
   errors: string[];
 }
 
-interface ShodhProactiveContextResponse {
-  memories: ShodhMemory[];
-  due_reminders?: unknown[];
-  context_reminders?: unknown[];
-  memory_count?: number;
+/** One entry of GET /api/list: everything stored for a user, tagged by us or not. */
+export interface ShodhListedMemory {
+  id: unknown;
+  tags?: unknown;
+  experience?: { tags?: unknown };
 }
 
 interface ShodhRecallByTagsResponse {
@@ -84,6 +84,43 @@ export interface ShodhConfig {
   baseUrl: string;
   apiKey: string;
   timeout?: number;
+  /**
+   * This Shodh belongs to this server alone, as in the add-on. Only then may
+   * entries without our tag be removed: a Shodh shared with other tools holds
+   * their memories too.
+   */
+  dedicated?: boolean;
+}
+
+/** Written on every fact this server has ever stored. */
+const OWN_TAG = "home-mind";
+
+/** The most /api/list returns (Shodh 0.2.0); without an explicit limit it stops at 100. */
+const MAX_LISTED = 1000;
+
+/** The highest limit /api/recall/tags accepts. */
+const MAX_RECALLED = 10_000;
+
+/**
+ * The entries we can be sure are not facts of ours. Deleting can't be undone,
+ * so anything unclear stays: an entry without a proper list of tags, and every
+ * entry whose id also turns up in an unclear one or with our tag.
+ */
+export function foreignIds(listing: ShodhListedMemory[]): string[] {
+  const foreign = new Set<unknown>();
+  const keep = new Set<unknown>();
+  for (const { id, tags, experience } of listing) {
+    const all = [tags, experience?.tags ?? []];
+    const clear = all.every((list) => Array.isArray(list) && list.every((tag) => typeof tag === "string"));
+    (clear && !all.flat().includes(OWN_TAG) ? foreign : keep).add(id);
+  }
+  return [...foreign].filter((id): id is string => typeof id === "string" && id !== "" && !keep.has(id));
+}
+
+/** The error code Shodh sends along. Never the rest: it can hold stored memories. */
+async function errorCode(response: Response): Promise<string> {
+  const code = /"code"\s*:\s*"([A-Z_]+)"/.exec(await response.text());
+  return code ? ` (${code[1]})` : "";
 }
 
 export class ShodhMemoryClient {
@@ -121,17 +158,14 @@ export class ShodhMemoryClient {
           signal: controller.signal,
         });
 
-        clearTimeout(timeoutId);
-
         if (!response.ok) {
-          const text = await response.text();
-          throw new Error(`Shodh API error ${response.status}: ${text}`);
+          throw new Error(`Shodh API error ${response.status}${await errorCode(response)}`);
         }
 
         return (await response.json()) as T;
       } catch (err) {
-        clearTimeout(timeoutId);
-        lastError = err as Error;
+        // A parse error quotes the answer, which can hold stored memories.
+        lastError = err instanceof SyntaxError ? new Error("Shodh's answer is not valid JSON") : (err as Error);
 
         // Don't retry on abort (timeout)
         if (err instanceof DOMException && err.name === "AbortError") {
@@ -145,6 +179,9 @@ export class ShodhMemoryClient {
           await new Promise((resolve) => setTimeout(resolve, delay));
           continue;
         }
+      } finally {
+        // Only now: the time limit covers reading the answer too.
+        clearTimeout(timeoutId);
       }
     }
 
@@ -182,7 +219,7 @@ export class ShodhMemoryClient {
         content,
         memory_type: memoryType,
         importance: confidence,
-        tags: [category, "home-mind"],
+        tags: [category, OWN_TAG],
       }
     );
 
@@ -222,7 +259,7 @@ export class ShodhMemoryClient {
       content: m.content,
       memory_type: CATEGORY_TO_SHODH_TYPE[m.category],
       importance: m.confidence ?? 0.8,
-      tags: [m.category, "home-mind"],
+      tags: [m.category, OWN_TAG],
     }));
 
     const response = await this.request<ShodhBatchRememberResponse>(
@@ -232,10 +269,7 @@ export class ShodhMemoryClient {
     );
 
     if (response.failed > 0) {
-      console.warn(
-        `[shodh] Batch remember: ${response.created} created, ${response.failed} failed`,
-        response.errors
-      );
+      console.warn(`[shodh] Batch remember: ${response.created} created, ${response.failed} failed`);
     }
 
     return response.memory_ids;
@@ -248,28 +282,29 @@ export class ShodhMemoryClient {
     const response = await this.request<ShodhRecallByTagsResponse>(
       "/api/recall/tags",
       "POST",
-      { user_id: userId, tags: ["home-mind"], limit }
+      { user_id: userId, tags: [OWN_TAG], limit }
     );
 
     return response.memories.map((mem) => this.toFact(mem, userId));
   }
 
-  /**
-   * Get proactive context using Shodh's graph-based spreading activation.
-   * POST /api/proactive_context
-   */
-  async getProactiveContext(
-    userId: string,
-    currentContext: string,
-    limit: number = 20
-  ): Promise<Fact[]> {
-    const response = await this.request<ShodhProactiveContextResponse>(
-      "/api/proactive_context",
-      "POST",
-      { user_id: userId, context: currentContext, limit }
-    );
+  /** Every user id this Shodh holds anything for. */
+  async listUsers(): Promise<string[]> {
+    return this.request<string[]>("/api/users");
+  }
 
-    return response.memories.map((mem) => this.toFact(mem, userId));
+  /**
+   * What is stored for a user, including entries that are not our facts: the
+   * first thousand, and how many more there are.
+   */
+  async list(userId: string): Promise<{ memories: ShodhListedMemory[]; more: number }> {
+    const { memories, total } = await this.request<{ memories: ShodhListedMemory[]; total: number }>(
+      `/api/list/${encodeURIComponent(userId)}?limit=${MAX_LISTED}`
+    );
+    if (!Array.isArray(memories) || typeof total !== "number") {
+      throw new Error("Shodh returned no list of memories");
+    }
+    return { memories, more: Math.max(0, total - memories.length) };
   }
 
   /**
@@ -287,20 +322,19 @@ export class ShodhMemoryClient {
    * Forget a memory explicitly
    */
   async forget(userId: string, memoryId: string): Promise<void> {
-    await this.request(
+    const response = await this.request<{ success?: boolean }>(
       `/api/forget/${encodeURIComponent(memoryId)}?user_id=${encodeURIComponent(userId)}`,
       "DELETE"
     );
+    if (response?.success !== true) throw new Error("Shodh did not delete the memory");
   }
 
   /**
    * Convert Shodh memory to our Fact type.
-   * Handles two response shapes:
-   * - /api/recall, /api/recall/tags: nested `experience` object
-   * - /api/proactive_context: flat fields (content, memory_type, tags at top level)
+   * Handles two response shapes: a nested `experience` object, and flat fields
+   * (content, memory_type, tags at top level).
    */
   private toFact(mem: ShodhMemory, userId: string): Fact {
-    // Normalize: proactive_context uses flat fields, recall uses experience wrapper
     const content = mem.experience?.content ?? mem.content ?? "";
     const tags = mem.experience?.tags ?? mem.tags ?? [];
     const memoryType = mem.experience?.memory_type ?? mem.memory_type ?? "";
@@ -343,9 +377,11 @@ export class ShodhMemoryClient {
  */
 export class ShodhMemoryStore {
   private shodh: ShodhMemoryClient;
+  private dedicated: boolean;
 
   constructor(shodhConfig: ShodhConfig) {
     this.shodh = new ShodhMemoryClient(shodhConfig);
+    this.dedicated = shodhConfig.dedicated ?? false;
   }
 
   /**
@@ -363,48 +399,21 @@ export class ShodhMemoryStore {
   }
 
   /**
-   * Get facts within a token limit using a hybrid recall strategy:
-   *   1. Always pull the user's tagged fact set (deterministic baseline).
-   *   2. If we have a current message, also pull proactive-context facts
-   *      (graph-based spreading activation) and promote them to the front
-   *      so the LLM sees query-relevant memories first.
+   * The user's facts, as many as fit in the token limit.
    *
-   * Rationale: proactive_context alone misses facts when the query has
-   * weak semantic links (typos, cold memories). Tag recall guarantees
-   * that any stored fact reaches the prompt as long as the budget allows.
+   * Only ids and tags go to Shodh here, never the user's message: long-term
+   * memory holds the facts we store and nothing else. Don't add a call that
+   * hands it the conversation.
    */
-  async getFactsWithinTokenLimit(
-    userId: string,
-    maxTokens: number,
-    currentContext?: string
-  ): Promise<Fact[]> {
-    // Baseline: every fact tagged home-mind for this user
-    const tagFactsPromise = this.shodh.recallByTags(userId, 100);
-    // Relevance boost when we have a query (tolerate failure)
-    const proactivePromise = currentContext
-      ? this.shodh.getProactiveContext(userId, currentContext, 20).catch((err) => {
-          console.warn("[shodh] proactive_context failed, using tag recall only:", err);
-          return [] as Fact[];
-        })
-      : Promise.resolve([] as Fact[]);
-
-    const [tagFacts, proactiveFacts] = await Promise.all([tagFactsPromise, proactivePromise]);
-
-    // Merge: proactive first (query-relevant), then remaining tagged facts; dedupe by id.
-    const seen = new Set<string>();
-    const merged: Fact[] = [];
-    for (const fact of [...proactiveFacts, ...tagFacts]) {
-      if (seen.has(fact.id)) continue;
-      seen.add(fact.id);
-      merged.push(fact);
-    }
+  async getFactsWithinTokenLimit(userId: string, maxTokens: number): Promise<Fact[]> {
+    const facts = await this.shodh.recallByTags(userId, 100);
 
     // Trim to token budget (rough 4-char/token estimate)
     const result: Fact[] = [];
     let tokenCount = 0;
     const charsPerToken = 4;
 
-    for (const fact of merged) {
+    for (const fact of facts) {
       const factTokens = Math.ceil(fact.content.length / charsPerToken);
       if (tokenCount + factTokens > maxTokens) break;
       result.push(fact);
@@ -491,20 +500,73 @@ export class ShodhMemoryStore {
   }
 
   /**
-   * Clear all facts for a user
+   * Clear a user's memory: every fact, however many, and on a dedicated Shodh
+   * anything else stored under that user. Returns the number of facts deleted,
+   * and throws if something could not be, so a caller never reports a memory as
+   * cleared when it isn't.
    */
   async clearUserFacts(userId: string): Promise<number> {
-    const facts = await this.getFacts(userId);
-    let deleted = 0;
-    for (const fact of facts) {
+    const facts = await this.shodh.recallByTags(userId, MAX_RECALLED);
+    let left = await this.deleteAll(userId, facts);
+    if (this.dedicated) left = (await this.deleteListed(userId, (listed) => listed)).left;
+    if (left > 0) throw new Error(`${left} stored memories could not be deleted. Try again.`);
+    return facts.length;
+  }
+
+  /**
+   * Remove entries that are not facts we stored. Earlier versions could leave
+   * some behind, out of reach of the memory list and of "forget". Does nothing
+   * unless this Shodh is ours alone. Runs at every start, so whatever could not
+   * be removed now is tried again at the next one.
+   */
+  async removeForeignEntries(): Promise<void> {
+    if (!this.dedicated) return;
+    let removed = 0;
+    let left = 0;
+    for (const userId of await this.shodh.listUsers()) {
       try {
-        await this.shodh.forget(userId, fact.id);
-        deleted++;
-      } catch {
-        // Ignore individual failures
+        const result = await this.deleteListed(userId, (listed) => foreignIds(listed).map((id) => ({ id })));
+        removed += result.deleted;
+        left += result.left;
+      } catch (err) {
+        // One unreadable memory must not keep the others from being cleaned.
+        console.warn(`[memory] Could not check one memory for leftovers: ${String(err)}`);
       }
     }
-    return deleted;
+    if (removed > 0) console.log(`[memory] Removed ${removed} stored entries that are not facts`);
+    if (left > 0) {
+      console.warn(`[memory] ${left} entries could not be checked or removed; trying again at the next start`);
+    }
+  }
+
+  /**
+   * Delete what `pick` chooses from everything stored for a user. Shodh lists a
+   * thousand entries at most, so this lists again for as long as deleting brings
+   * further ones into view. `left` counts what could not be deleted or seen.
+   */
+  private async deleteListed(
+    userId: string,
+    pick: (listed: ShodhListedMemory[]) => { id: unknown }[]
+  ): Promise<{ deleted: number; left: number }> {
+    let deleted = 0;
+    let moreBefore = Infinity;
+    for (;;) {
+      const { memories, more } = await this.shodh.list(userId);
+      const picked = pick(memories);
+      const failed = await this.deleteAll(userId, picked);
+      deleted += picked.length - failed;
+      if (more === 0 || more >= moreBefore) return { deleted, left: failed + more };
+      moreBefore = more;
+    }
+  }
+
+  /** Delete the given entries; returns how many could not be deleted. */
+  private async deleteAll(userId: string, entries: { id: unknown }[]): Promise<number> {
+    let failed = 0;
+    for (const id of new Set(entries.map((entry) => entry.id))) {
+      if (typeof id !== "string" || id === "" || !(await this.deleteFact(userId, id))) failed++;
+    }
+    return failed;
   }
 
   /**

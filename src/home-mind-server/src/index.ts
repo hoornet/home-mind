@@ -37,6 +37,7 @@ console.log(`  Connecting to Shodh Memory: ${config.shodhUrl}`);
 const memory = new ShodhMemoryStore({
   baseUrl: config.shodhUrl,
   apiKey: config.shodhApiKey,
+  dedicated: config.shodhDedicated,
 });
 
 // Verify Shodh is available
@@ -47,6 +48,10 @@ if (!healthy) {
   process.exit(1);
 }
 console.log("  ✓ Memory store: Shodh Memory (cognitive, semantic search)");
+// Not awaited: a slow or failing clean-up must not hold up answering.
+memory.removeForeignEntries().catch((err) => {
+  console.warn(`[memory] Could not check for leftover entries; trying again at the next start: ${String(err)}`);
+});
 
 // Initialize conversation store
 const conversations = createConversationStore(config);

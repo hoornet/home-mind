@@ -10,11 +10,7 @@ import type { Fact, FactCategory } from "./types.js";
 export interface IMemoryStore {
   // Fact operations
   getFacts(userId: string): Promise<Fact[]>;
-  getFactsWithinTokenLimit(
-    userId: string,
-    maxTokens: number,
-    currentContext?: string
-  ): Promise<Fact[]>;
+  getFactsWithinTokenLimit(userId: string, maxTokens: number): Promise<Fact[]>;
   addFact(
     userId: string,
     content: string,
