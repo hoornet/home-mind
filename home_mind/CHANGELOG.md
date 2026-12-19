@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.6
+
+- **Long-term memory now holds only the facts the assistant remembers.** Until now each message was passed to the memory engine to look for related memories, and the engine sometimes kept a message itself. Such messages didn't show up among the memories, and "forget" didn't remove them. Messages are no longer passed on, and the ones that were kept are removed when the add-on starts. The memories it lists for you stay. Older Home Assistant backups and the memory engine's own files can still hold traces of removed messages. No settings to change. Server 0.22.5.
+
 ## 0.22.5
 
 - **Runs on Node.js 24.24.0, the December security release**, with updated libraries for Anthropic, OpenAI, Home Assistant and the web server. No settings to change. Server 0.22.4.

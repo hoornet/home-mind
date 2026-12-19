@@ -66,6 +66,9 @@ bashio::log.info "Shodh Memory is up"
 export PORT="3100"
 export SHODH_URL="http://127.0.0.1:${SHODH_PORT}"
 export SHODH_API_KEY="$(</data/shodh_api_key)"
+# This Shodh runs inside the add-on and serves nobody else, so the server may
+# remove entries in it that are not facts it stored.
+export SHODH_DEDICATED="true"
 export CONVERSATION_DB_PATH="/data/conversations.db"
 # TZ is injected into the container by the Supervisor — Node reads it for the
 # local time it shows the model, so it must not be overwritten with an empty
