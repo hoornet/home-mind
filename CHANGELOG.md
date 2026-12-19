@@ -15,6 +15,7 @@ All notable changes to Home Mind are documented here.
 
 ### Changed (docker-compose.yml, .env.example)
 - `MEMORY_TOKEN_LIMIT` is 3000 here too, the default the documentation and the server already had. A value in your own `.env` still wins.
+- Seven settings from `.env` never reached the server with Docker Compose and do now: `OPENAI_RESPONSE_FORMAT`, `OPENAI_MAX_TOKENS`, `MAX_OUTPUT_TOKENS`, `MEMORY_CLEANUP_INTERVAL_HOURS`, `LAYOUT_FROM_EXPOSED`, `LAYOUT_DOMAINS` and `TOOLS_FROM_EXPOSED`. If one of them is in your `.env`, it takes effect with this version.
 
 ## [0.22.6] - 2026-12-19
 
