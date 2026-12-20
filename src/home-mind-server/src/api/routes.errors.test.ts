@@ -45,7 +45,7 @@ describe("a chat request the AI provider refuses", () => {
     refuse(400);
     const logged = captureConsole();
     const answer = await (await post(path)).text();
-    expect(answer).toContain("The AI provider returned an error (HTTP 400 invalid_prompt)");
+    expect(answer).toContain("The AI provider returned an error (HTTP 400)");
     expect(logged()).toContain("HTTP 400 invalid_prompt: Not allowed");
     expect(answer + logged()).not.toMatch(/Fido|session=cookie/);
   });
@@ -53,7 +53,20 @@ describe("a chat request the AI provider refuses", () => {
   it.each(["/chat", "/chat/stream"])("%s: still says when the credit is used up", async (path) => {
     refuse(402);
     captureConsole();
-    expect(await (await post(path)).text()).toContain('{"error":"usage_limit_reached"}');
+    const response = await post(path);
+    const answer = await response.text();
+    if (path === "/chat") {
+      expect(response.status).toBe(402);
+      expect(JSON.parse(answer)).toEqual({ error: "usage_limit_reached" });
+    } else {
+      expect(answer).toBe('event: error\ndata: {"error":"usage_limit_reached"}\n\n');
+    }
+  });
+
+  it("also when the provider says so in the middle of a stream", async () => {
+    chat.mockRejectedValue(new OpenAI.APIError(undefined, { message: "no credit", code: 402 }, undefined, new Headers()));
+    captureConsole();
+    expect((await post("/chat")).status).toBe(402);
   });
 
   it("passes our own messages on", async () => {

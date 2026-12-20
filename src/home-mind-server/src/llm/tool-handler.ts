@@ -1,6 +1,6 @@
 import type { HomeAssistantClient } from "../ha/client.js";
 import { summarizeHistory } from "./history-summary.js";
-import { describeToolInput } from "./log-input.js";
+import { describeToolFailure, describeToolInput } from "./log-input.js";
 import type { IMemoryStore } from "../memory/interface.js";
 import type { IFactExtractor } from "./interface.js";
 import type { ExtractedFact } from "../memory/types.js";
@@ -263,7 +263,7 @@ export async function handleToolCall(
   } catch (error) {
     const elapsed = Date.now() - start;
     const message = error instanceof Error ? error.message : String(error);
-    console.log(`[tool] ${toolName} failed in ${elapsed}ms: ${message}`);
+    console.log(`[tool] ${toolName} failed in ${elapsed}ms: ${describeToolFailure(toolName, input, error)}`);
     return { error: message };
   }
 }

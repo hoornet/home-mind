@@ -632,6 +632,19 @@ describe("handleToolCall forget_memory, two people in one conversation", () => {
   });
 });
 
+describe("a tool call with a code", () => {
+  it("keeps it out of the log, also when Home Assistant repeats it", async () => {
+    const refusing = {
+      callServiceAsAssistant: vi.fn().mockRejectedValue(new Error("HA API error 400: Invalid code 4711")),
+    } as unknown as HomeAssistantClient;
+    const logged = captureConsole();
+    await handleToolCall(refusing, "call_service", { domain: "lock", service: "unlock", data: { code: "4711" } });
+    expect(logged()).toContain("failed in");
+    expect(logged()).toContain("HA API error 400");
+    expect(logged()).not.toContain("4711");
+  });
+});
+
 describe("extractAndStoreFacts forget filtering", () => {
   let memory: IMemoryStore;
   const extracted = (facts: ExtractedFact[]) =>

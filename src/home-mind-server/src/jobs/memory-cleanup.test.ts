@@ -26,6 +26,8 @@ describe("MemoryCleanupJob", () => {
   it("removes old conversations and says how many", async () => {
     cleanupOldConversations.mockReturnValue(5);
     expect(await job(6).runOnce()).toEqual({ conversationsDeleted: 5 });
+    // Without an age of its own: the stores keep a day.
+    expect(cleanupOldConversations).toHaveBeenCalledExactlyOnceWith();
   });
 
   it("runs 30 seconds after the start and then on the interval, until stopped", async () => {

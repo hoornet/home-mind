@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { ExtractedFact, Fact } from "./types.js";
 import type { IFactExtractor } from "../llm/interface.js";
-import { loggableError } from "../llm/provider-error.js";
+import { loggableError, SDK_LOG_LEVEL } from "../llm/provider-error.js";
 import { EXTRACTION_OUTPUT_CAP, EXTRACTION_PROMPT, VALID_CATEGORIES } from "./extraction-prompt.js";
 
 export class FactExtractor implements IFactExtractor {
@@ -9,7 +9,7 @@ export class FactExtractor implements IFactExtractor {
   private model: string;
 
   constructor(apiKey: string, model: string = "claude-haiku-5-5") {
-    this.client = new Anthropic({ apiKey });
+    this.client = new Anthropic({ apiKey, logLevel: SDK_LOG_LEVEL });
     this.model = model;
   }
 

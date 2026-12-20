@@ -24,6 +24,7 @@ import type {
   IFactExtractor,
   ChatError,
 } from "./interface.js";
+import { SDK_LOG_LEVEL } from "./provider-error.js";
 
 export type { ChatRequest, ChatResponse, StreamCallback };
 
@@ -54,7 +55,7 @@ export class LLMClient implements IChatEngine {
     topology: TopologyScanner
   ) {
     this.config = config;
-    this.anthropic = new Anthropic({ apiKey: config.anthropicApiKey });
+    this.anthropic = new Anthropic({ apiKey: config.anthropicApiKey, logLevel: SDK_LOG_LEVEL });
     this.memory = memory;
     this.conversations = conversations;
     this.extractor = extractor;

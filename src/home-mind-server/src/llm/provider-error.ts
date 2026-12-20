@@ -6,8 +6,16 @@
  * is needed to find the cause; whoever asked gets the kind of error only.
  */
 
-import { APIError as AnthropicAPIError, APIConnectionError as AnthropicConnectionError } from "@anthropic-ai/sdk/error";
-import { APIError as OpenAIAPIError, APIConnectionError as OpenAIConnectionError } from "openai/error";
+import {
+  AnthropicError,
+  APIError as AnthropicAPIError,
+  APIConnectionError as AnthropicConnectionError,
+} from "@anthropic-ai/sdk/error";
+import {
+  OpenAIError,
+  APIError as OpenAIAPIError,
+  APIConnectionError as OpenAIConnectionError,
+} from "openai/error";
 
 const MAX_MESSAGE_LENGTH = 300;
 
@@ -19,13 +27,41 @@ const isProviderError = (error: unknown): error is ProviderError =>
 const isConnectionError = (error: unknown): boolean =>
   error instanceof AnthropicConnectionError || error instanceof OpenAIConnectionError;
 
+const NOT_JSON = "an answer that is not valid JSON";
+const BAD_KEY = "the API key contains a character that can't be sent, such as a line break";
+
+/**
+ * Failures without an answer from the provider whose message quotes what it is
+ * about: JSON.parse the text it could not read, fetch the header with the key.
+ * The SDKs pass both on, sometimes wrapped in an error of their own.
+ */
+function quotingFailure(error: unknown): string | undefined {
+  if (!(error instanceof Error) || isProviderError(error)) return undefined;
+  if (error instanceof SyntaxError || error.cause instanceof SyntaxError) return NOT_JSON;
+  const fromRequest = error instanceof TypeError || isSdkError(error);
+  return fromRequest && /header value|ByteString/i.test(error.message) ? BAD_KEY : undefined;
+}
+
+const isSdkError = (error: unknown): error is Error =>
+  error instanceof AnthropicError || error instanceof OpenAIError;
+
+/** For every SDK client: their own logger prints an answer they cannot read, whole. Failures reach us as errors anyway. */
+export const SDK_LOG_LEVEL = "off";
+
 /** For the log: one line for a provider's error, any other error as it is. */
 export function loggableError(error: unknown): unknown {
-  // The message of a JSON.parse error quotes the text it could not read.
-  if (error instanceof SyntaxError) return "an answer that is not valid JSON";
-  if (!isProviderError(error)) return error;
-  const id = error.requestID ? ` (request ${error.requestID})` : "";
-  return `${kindOf(error)}: ${clean(reasonOf(error))}${id}`;
+  const failure = quotingFailure(error);
+  if (failure) return failure;
+  if (!isProviderError(error)) return isSdkError(error) ? clean(error.message) : error;
+  const id = requestIdOf(error);
+  return `${kindOf(error, isPlainName) || error.constructor.name}: ${clean(reasonOf(error))}${id ? ` (request ${id})` : ""}`;
+}
+
+/** An error in the middle of a stream has no status of its own; some providers put it in `code`. */
+export function providerStatus(error: unknown): number | undefined {
+  const { status, code } = (error ?? {}) as { status?: unknown; code?: unknown };
+  if (typeof status === "number" || !isProviderError(error)) return status as number | undefined;
+  return (typeof code === "number" && code >= 400 && code < 600 ? code : undefined);
 }
 
 /** What to look at first, from the status alone: the provider's own words stay in the log. */
@@ -36,32 +72,69 @@ const HINTS: Record<number, string> = {
   429: "It is busy or a limit is reached, so try again in a moment.",
 };
 
+/** Kinds of error the caller may be told by name. Any other name stays in the log: a provider can put anything there. */
+const KNOWN_KINDS = new Set([
+  "api_error",
+  "authentication_error",
+  "billing_error",
+  "context_length_exceeded",
+  "insufficient_quota",
+  "invalid_api_key",
+  "invalid_request_error",
+  "model_not_found",
+  "not_found_error",
+  "overloaded_error",
+  "permission_error",
+  "rate_limit_error",
+  "rate_limit_exceeded",
+  "request_too_large",
+  "server_error",
+  "timeout_error",
+]);
+
 /** For the caller, who may show it or read it out loud. Our own messages pass unchanged. */
 export function publicErrorMessage(error: unknown): string {
-  if (error instanceof SyntaxError) return "Received an answer that is not valid JSON.";
+  const failure = quotingFailure(error);
+  if (failure === NOT_JSON) return "Received an answer that is not valid JSON.";
+  if (failure) return `The request could not be sent: ${failure}. Enter it again.`;
   if (isConnectionError(error)) return "The AI provider could not be reached. The server log has the details.";
   if (isProviderError(error)) {
-    const hint = HINTS[error.status ?? 0];
-    return `The AI provider returned an error (${kindOf(error)}). ${hint ? `${hint} ` : ""}The server log has the details.`;
+    const hint = HINTS[providerStatus(error) ?? 0];
+    const kind = kindOf(error, (name) => KNOWN_KINDS.has(name));
+    return `The AI provider returned an error${kind ? ` (${kind})` : ""}. ${hint ? `${hint} ` : ""}The server log has the details.`;
   }
+  if (isSdkError(error)) return "The request to the AI provider failed. The server log has the details.";
   return error instanceof Error ? error.message : "Unknown error";
 }
 
-/** "HTTP 401 authentication_error": the status and the provider's own names for it, if they look like names. */
-function kindOf(error: ProviderError): string {
+const isPlainName = (name: string): boolean => /^[a-z][\w.-]{1,60}$/i.test(name) && clean(name) === name;
+
+/** "HTTP 401 authentication_error": the status and the provider's own names for it, those that `allowed` lets through. */
+function kindOf(error: ProviderError, allowed: (name: string) => boolean): string {
   const code = "code" in error ? error.code : undefined;
   const names = [error.type, code].filter(
-    (name, i, all) => typeof name === "string" && /^[a-z][\w.-]{1,60}$/i.test(name) && all.indexOf(name) === i
+    (name, i, all) => typeof name === "string" && allowed(name) && all.indexOf(name) === i
   );
-  // An error in the middle of a stream has no status of its own; some providers put it in `code`.
-  const status = error.status ?? (typeof code === "number" ? code : undefined);
-  return [status ? `HTTP ${status}` : error.constructor.name, ...names].join(" ");
+  const status = providerStatus(error);
+  return [...(status ? [`HTTP ${status}`] : []), ...names].join(" ");
+}
+
+/** Only what looks like an id: it comes from a header the provider fills in. */
+function requestIdOf(error: ProviderError): string | undefined {
+  const id = error.requestID;
+  return id && /^[\w-]{1,80}$/.test(id) && !KEY_PREFIX.test(id) ? id : undefined;
 }
 
 function reasonOf(error: ProviderError): string {
   const body = error.error as Body | undefined;
   if (body === undefined) return [error.message, deepestCause(error)].filter(Boolean).join(" ");
-  const own = text(body?.error?.message) ?? text(body?.message) ?? "no message";
+  const own =
+    text(body) ??
+    text(body?.error?.message) ??
+    text(body?.error) ??
+    text(body?.message) ??
+    text(body?.detail) ??
+    (error.message || "no message");
   // A gateway's own message can be empty of meaning; the cause is in what it passes on.
   const passedOn = passedOnMessage(body?.metadata?.raw);
   return passedOn ? `${own} ${passedOn}` : own;
@@ -69,6 +142,7 @@ function reasonOf(error: ProviderError): string {
 
 interface Body {
   message?: unknown;
+  detail?: unknown;
   error?: { message?: unknown };
   metadata?: { raw?: unknown };
 }
@@ -92,14 +166,16 @@ function deepestCause(error: Error): string | undefined {
   return cause instanceof Error ? cause.message : undefined;
 }
 
-/** A provider's words without keys and without quoted sentences, on one line. */
+const KEY_PREFIX = /^(?:(?:sk|gsk|pk|hf|xai|pplx)[-_]|AIza)/;
+
+/** A provider's words without keys and without quoted sentences, on one line. As good as it gets for free text. */
 function clean(message: string): string {
   const line = message
     .slice(0, 1000)
     .replace(/\s+/g, " ")
-    .replace(/\b(?:sk-|Bearer )[\w*.-]+|\b(?=\w*\d)[A-Za-z0-9]{24,}\b|\bAIza[\w-]+/g, "(key)")
+    .replace(/\b(?:(?:sk|gsk|pk|hf|xai|pplx)[-_]|Bearer )[\w*.-]+|\b[A-Za-z0-9]{24,}\b|\bAIza[\w-]+/g, "(key)")
     // A quoted name ("max_tokens") says what is wrong; a quoted sentence is someone's words.
-    .replace(/(^|[\s(:[])(["'`])((?:(?!\2).)*\s(?:(?!\2).)*)(?:\2(?!\w)|$)/g, "$1(quoted text)")
+    .replace(/(^|[\s(:[=,{])(["'`])((?:(?!\2(?!\w)).)*\s(?:(?!\2(?!\w)).)*)(?:\2(?!\w)|$)/g, "$1(quoted text)")
     .trim();
   return line.length > MAX_MESSAGE_LENGTH ? `${line.slice(0, MAX_MESSAGE_LENGTH)}…` : line;
 }

@@ -78,7 +78,7 @@ configuration:
     description: How many tokens of recalled memory may be added to a prompt.
   memory_cleanup_interval_hours:
     name: Conversation cleanup interval
-    description: Hours between removals of conversation history older than a day. 0 keeps it. Remembered facts are never removed by this.
+    description: Hours between removals of conversations with no new message for a day. 0 turns this off. Remembered facts are never removed by this.
   conversation_storage:
     name: Conversation storage
     description: >-

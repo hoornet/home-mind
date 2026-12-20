@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
-import { loggableError, publicErrorMessage } from "./provider-error.js";
+import { SDK_LOG_LEVEL, loggableError, providerStatus, publicErrorMessage } from "./provider-error.js";
+import { captureConsole } from "../test-console.js";
 
 const headers = new Headers({ "request-id": "req_1", "x-request-id": "req_1", "set-cookie": "session=cookie" });
 const openai = (status: number | undefined, body: object) =>
@@ -40,7 +41,8 @@ describe("provider errors", () => {
       openai(401, { message: "Bad token 1234567890abcdef1234567890ABCDEF" }),
       openai(400, { message: 'Blocked: "my dog is WXYZ", sorry' }),
       openai(400, { message: `Blocked: "my dog is WXYZ ${"and so on ".repeat(500)}"` }),
-      openai(400, { prompt: "WXYZ" }),
+      openai(400, { message: `Incorrect token gsk_1234567890 input="my dog WXYZ" and 'don't unlock WXYZ'` }),
+      openai(400, { prompt: "my dog WXYZ" }),
     ].map(loggableError);
     expect(logged.join("\n")).not.toMatch(/WXYZ|1234567890|session=cookie/);
     expect(logged[0]).toContain("HTTP 401 invalid_api_key: Incorrect API key provided: (key)");
@@ -76,5 +78,60 @@ describe("provider errors", () => {
     }
     expect(String(broken)).toContain("Fido");
     expect(`${loggableError(broken)} ${publicErrorMessage(broken)}`).not.toContain("Fido");
+  });
+
+  it("takes names and ids only if they look like it", () => {
+    const body = { message: "Bad key", type: "sk-WXYZ", code: "sk-proj-WXYZ" };
+    for (const id of ["my dog WXYZ", "sk-WXYZ", "W".repeat(2500)]) {
+      const error = OpenAI.APIError.generate(401, { error: body }, undefined, new Headers({ "x-request-id": id }));
+      expect(loggableError(error)).toBe("HTTP 401: Bad key");
+      expect(publicErrorMessage(error)).toBe(
+        "The AI provider returned an error (HTTP 401). Check the API key. The server log has the details."
+      );
+    }
+  });
+
+  it("reads the status of an error in the middle of a stream the same way everywhere", () => {
+    const error = openai(undefined, { message: "Slow down", code: 429 });
+    expect(providerStatus(error)).toBe(429);
+    expect(publicErrorMessage(error)).toContain("HTTP 429). It is busy");
+  });
+
+  describe("with the real clients", () => {
+    const answer = (body: string) => async () => new Response(body, { headers: { "content-type": "text/event-stream" } });
+    const ask = { model: "m", messages: [{ role: "user" as const, content: "hi" }] };
+    const failure = (request: () => Promise<unknown>) => request().then(() => undefined, (error: unknown) => error);
+    afterEach(() => vi.restoreAllMocks());
+
+    it("does not repeat a key that can't be sent", async () => {
+      const apiKey = "sk-first\nWXYZ";
+      for (const request of [
+        () => new Anthropic({ apiKey, fetch: answer("") }).messages.create({ ...ask, max_tokens: 5 }),
+        () => new OpenAI({ apiKey, fetch: answer("") }).chat.completions.create(ask),
+      ]) {
+        const error = await failure(request);
+        expect(String(error)).toContain("WXYZ");
+        expect(loggableError(error)).toContain("the API key contains a character that can't be sent");
+        expect(`${loggableError(error)} ${publicErrorMessage(error)}`).not.toContain("WXYZ");
+      }
+    });
+
+    it("logs a reason that is not where most providers put it", async () => {
+      for (const body of [{ error: "model llama is missing" }, { detail: "model llama is missing" }]) {
+        const fetch = async () => Response.json(body, { status: 400 });
+        const error = await failure(() => new OpenAI({ apiKey: "k", fetch }).chat.completions.create(ask));
+        expect(loggableError(error)).toBe("HTTP 400: model llama is missing");
+      }
+    });
+
+    it("does not print a stream it can't read", async () => {
+      const logged = captureConsole();
+      const fetch = answer('event: content_block_delta\ndata: {"text": WXYZ\n\n');
+      const error = await failure(() =>
+        new Anthropic({ apiKey: "k", logLevel: SDK_LOG_LEVEL, fetch }).messages.stream({ ...ask, max_tokens: 5 }).finalMessage()
+      );
+      expect(String(error)).toContain("WXYZ");
+      expect(`${loggableError(error)} ${publicErrorMessage(error)} ${logged()}`).not.toContain("WXYZ");
+    });
   });
 });

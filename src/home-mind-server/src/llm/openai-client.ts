@@ -29,6 +29,7 @@ import type {
   IChatEngine,
   IFactExtractor,
 } from "./interface.js";
+import { SDK_LOG_LEVEL } from "./provider-error.js";
 
 type FunctionToolCall = OpenAI.ChatCompletionMessageFunctionToolCall;
 
@@ -69,6 +70,7 @@ export class OpenAIChatEngine implements IChatEngine {
   ) {
     this.config = config;
     this.client = new OpenAI({
+      logLevel: SDK_LOG_LEVEL,
       apiKey: config.openaiApiKey,
       baseURL: config.openaiBaseUrl,
       defaultHeaders: {

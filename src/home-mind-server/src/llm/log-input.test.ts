@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { describeToolCall, describeToolInput } from "./log-input.js";
+import { describeToolCall, describeToolFailure, describeToolInput } from "./log-input.js";
 
 describe("describeToolInput", () => {
   it("shows what was called, without the code", () => {
@@ -20,6 +20,8 @@ describe("describeToolInput", () => {
       JSON.stringify({ code: "4711" }),
       JSON.stringify([{ data: JSON.stringify({ pin: "4711" }) }]),
       '{"code": "4711"',
+      { user_code: "4711", usercode: 4711, variables: { door_pin: "4711", alarm_code: ["1", "4711"] } },
+      { code: '{{ "4711" }}' },
     ]) {
       expect(describeToolInput("call_service", { data })).not.toContain("4711");
     }
@@ -29,8 +31,33 @@ describe("describeToolInput", () => {
     expect(describeToolInput("search_entities", { query: "postcode sensor" })).toBe('{"query":"postcode sensor"}');
   });
 
+  it("does not take a shopping list for a pin", () => {
+    expect(describeToolInput("call_service", { data: { shopping: "milk" } })).toContain("milk");
+  });
+
   it("does not show what the user wants forgotten", () => {
     expect(describeToolInput("forget_memory", { query: "User's dog is called Fido" })).not.toContain("Fido");
+  });
+});
+
+describe("describeToolFailure", () => {
+  const refused = new Error("HA API error 400: Invalid code 4711");
+
+  it("drops Home Assistant's words when the call had a code", () => {
+    expect(describeToolFailure("call_service", { data: { code: "4711" } }, refused)).toBe("HA API error 400");
+  });
+
+  it("keeps the reason of any other failure", () => {
+    expect(describeToolFailure("call_service", { data: { color: "red" } }, new Error("HA API error 400: extra keys"))).toBe(
+      "HA API error 400: extra keys"
+    );
+    expect(describeToolFailure("call_service", { data: { code: "4711" } }, new Error("lock.door is not exposed"))).toBe(
+      "lock.door is not exposed"
+    );
+  });
+
+  it("does not quote an answer it could not read", () => {
+    expect(describeToolFailure("get_state", {}, new SyntaxError('Unexpected token, "4711" is not valid JSON'))).not.toContain("4711");
   });
 });
 
