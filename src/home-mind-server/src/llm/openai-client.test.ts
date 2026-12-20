@@ -1,3 +1,4 @@
+import { captureConsole } from "../test-console.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { Config } from "../config.js";
 import type { IMemoryStore } from "../memory/interface.js";
@@ -206,6 +207,30 @@ describe("OpenAIChatEngine", () => {
     );
     expect(result.response).toBe("The light is on");
     expect(result.toolsUsed).toEqual(["get_state"]);
+  });
+
+  it("never logs a tool call's arguments itself, broken or at debug level", async () => {
+    config.logLevel = "debug";
+    const call = (args: string) =>
+      makeStream([
+        {
+          choices: [
+            {
+              delta: { tool_calls: [{ index: 0, id: "c1", function: { name: "call_service", arguments: args } }] },
+              finish_reason: "tool_calls",
+            },
+          ],
+        },
+      ]);
+    mockCreate
+      .mockResolvedValueOnce(call('{"data":{"code":"4711"}}'))
+      .mockResolvedValueOnce(call('{"data":{"code":"4711"'))
+      .mockResolvedValueOnce(makeStream([{ choices: [{ delta: { content: "Done" }, finish_reason: "stop" }] }]));
+    const logged = captureConsole();
+    await engine.chat({ message: "Unlock the door", userId: "user-1" });
+    expect(logged()).toContain("unparseable");
+    expect(logged()).toContain("tool calls sent back: call_service");
+    expect(logged()).not.toContain("4711");
   });
 
   it("sends a tool call's extra_content (Gemini thought signature) back", async () => {

@@ -1,3 +1,4 @@
+import { captureConsole } from "../test-console.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mockCreate = vi.fn();
@@ -33,6 +34,14 @@ describe("FactExtractor", () => {
 
     expect(facts).toHaveLength(1);
     expect(facts[0].content).toBe("User prefers 22°C");
+  });
+
+  it("never logs a broken answer, which holds what the user said", async () => {
+    const logged = captureConsole();
+    mockCreate.mockResolvedValue({ content: [{ type: "text", text: "Fido is the dog" }] });
+    expect(await extractor.extract("My dog is Fido", "Noted.")).toEqual([]);
+    expect(logged()).toContain("characters");
+    expect(logged()).not.toContain("Fido");
   });
 
   it("reads past a leading thinking block", async () => {
@@ -79,7 +88,7 @@ describe("FactExtractor", () => {
   });
 
   it("returns no facts when the reply holds no text", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const logged = vi.spyOn(console, "warn").mockImplementation(() => {});
     mockCreate.mockResolvedValue({
       content: [{ type: "thinking", thinking: "", signature: "sig" }],
     });

@@ -1,3 +1,4 @@
+import { captureConsole } from "../test-console.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mockCreate = vi.fn();
@@ -269,6 +270,16 @@ describe("OpenAIFactExtractor", () => {
     const result = await extractor.extract("msg", "resp", []);
 
     expect(result).toEqual([]);
+  });
+
+  it("never logs a broken answer, which holds what the user said", async () => {
+    const logged = captureConsole();
+    for (const content of ["User's dog is Fido", "[{User's dog is Fido}]"]) {
+      mockCreate.mockResolvedValue({ choices: [{ message: { content } }] });
+      expect(await extractor.extract("test", "test")).toEqual([]);
+    }
+    expect(logged()).toContain("characters");
+    expect(logged()).not.toContain("Fido");
   });
 
   it("drops single objects that are not fact-shaped", async () => {

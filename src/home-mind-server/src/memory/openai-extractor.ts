@@ -104,7 +104,7 @@ ${JSON.stringify(factsJson, null, 2)}`;
         const arrayMatch = cleaned.match(/\[[\s\S]*\]/);
         if (!arrayMatch) {
           console.warn(
-            `Fact extractor: response not valid JSON and no array found. Raw: ${cleaned.slice(0, 200)}`
+            `Fact extractor: response not valid JSON and no array found (${cleaned.length} characters)`
           );
           return [];
         }
@@ -112,7 +112,7 @@ ${JSON.stringify(factsJson, null, 2)}`;
           facts = JSON.parse(arrayMatch[0]);
         } catch {
           console.warn(
-            `Fact extractor: regex-extracted JSON slice also failed to parse. Raw: ${cleaned.slice(0, 200)}`
+            `Fact extractor: regex-extracted JSON slice also failed to parse (${cleaned.length} characters)`
           );
           return [];
         }

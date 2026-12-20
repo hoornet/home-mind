@@ -9,6 +9,7 @@ import { TopologyScanner } from "../ha/topology-scanner.js";
 import { buildSystemPromptText } from "./prompts.js";
 import { TOOL_DEFINITIONS, toOpenAITools } from "./tool-definitions.js";
 import { handleToolCall, extractAndStoreFacts, type ToolContext } from "./tool-handler.js";
+import { describeToolCall } from "./log-input.js";
 import { withTokenCap } from "./token-cap.js";
 import { withReasoningEffort } from "./reasoning-effort.js";
 import {
@@ -146,7 +147,7 @@ export class OpenAIChatEngine implements IChatEngine {
       iterations++;
 
       if (this.config.logLevel === "debug") {
-        console.debug(`[llm] tool calls sent back: ${JSON.stringify(result.toolCalls)}`);
+        console.debug(`[llm] tool calls sent back: ${result.toolCalls.map(describeToolCall).join(", ")}`);
       }
       // Add assistant message with tool calls
       messages.push({
@@ -167,7 +168,7 @@ export class OpenAIChatEngine implements IChatEngine {
           args = tc.function.arguments ? JSON.parse(tc.function.arguments) : {};
         } catch {
           console.warn(
-            `[tool] ${tc.function.name} got unparseable arguments: ${tc.function.arguments}`
+            `[tool] ${tc.function.name} got unparseable arguments (${tc.function.arguments.length} characters)`
           );
           return {
             ok: false,
@@ -358,7 +359,10 @@ export class OpenAIChatEngine implements IChatEngine {
       const choice = chunk.choices[0];
       if (!choice) continue;
       if (this.config.logLevel === "debug" && choice.delta?.tool_calls) {
-        console.debug(`[llm] tool-call chunk: ${JSON.stringify(chunk)}`);
+        console.debug(
+          `[llm] tool-call chunk: ${choice.delta.tool_calls.map(describeToolCall).join(", ")} ` +
+            `finish=${choice.finish_reason ?? "none"}`
+        );
       }
 
       // Accumulate text

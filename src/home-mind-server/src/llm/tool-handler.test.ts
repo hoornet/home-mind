@@ -1,3 +1,4 @@
+import { captureConsole } from "../test-console.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { handleToolCall, extractAndStoreFacts, filterExtractedFacts, normalizeTimestamp, type ToolContext } from "./tool-handler.js";
 import { clearConversation } from "./forget-confirmations.js";
@@ -615,6 +616,14 @@ describe("handleToolCall forget_memory, two people in one conversation", () => {
     expect(await forget("anna", "t3")).toMatchObject({ already_gone: true });
   });
 
+  it("keeps what is to be forgotten out of the log", async () => {
+    const logged = captureConsole();
+    await forget("anna", "t1");
+    await forget("anna", "t2");
+    expect(logged()).toContain("[tool] forget_memory called with");
+    expect(logged()).not.toContain("Fido");
+  });
+
   it("lets a failed deletion be repeated without asking again", async () => {
     await forget("anna", "t1");
     vi.mocked(memory.deleteFact).mockResolvedValueOnce(false);
@@ -662,6 +671,21 @@ describe("extractAndStoreFacts forget filtering", () => {
     expect(n).toBe(1);
     const stored = (memory.addFacts as ReturnType<typeof vi.fn>).mock.calls[0][1];
     expect(stored[0].content).toContain("honeybee");
+  });
+
+  it("logs how many facts it learned, not what they say", async () => {
+    const logged = captureConsole();
+    const learn = (contents: string[]) =>
+      extractAndStoreFacts(
+        memory,
+        extracted(contents.map((content) => ({ content, category: "identity" as const, confidence: 1 }))),
+        "user-1", "x", "y", ["User's dog is called Fido"]
+      );
+    await learn(["The user's dog is called Fido", "User's cat is called Tom", "Tom is now asleep"]);
+    expect(logged()).toContain("Stored 1 new facts");
+    expect(logged()).toContain("[filter]");
+    expect(logged()).toContain("dropped");
+    expect(logged()).not.toMatch(/Fido|Tom/);
   });
 
   it("keeps an unrelated fact learned in the same turn", async () => {

@@ -1,5 +1,6 @@
 import type { HomeAssistantClient } from "../ha/client.js";
 import { summarizeHistory } from "./history-summary.js";
+import { describeToolInput } from "./log-input.js";
 import type { IMemoryStore } from "../memory/interface.js";
 import type { IFactExtractor } from "./interface.js";
 import type { ExtractedFact } from "../memory/types.js";
@@ -103,7 +104,7 @@ export async function handleToolCall(
   ctx?: ToolContext
 ): Promise<unknown> {
   const start = Date.now();
-  console.log(`[tool] ${toolName} called with: ${JSON.stringify(input)}`);
+  console.log(`[tool] ${toolName} called with: ${describeToolInput(toolName, input)}`);
 
   try {
     let result: unknown;
@@ -301,8 +302,8 @@ export async function extractAndStoreFacts(
   // Filter out garbage
   const { kept, skipped } = filterExtractedFacts(extractedFacts);
 
-  for (const { fact, reason } of skipped) {
-    console.debug(`[filter] Skipped fact for ${userId}: "${fact.content}" — ${reason}`);
+  for (const { reason } of skipped) {
+    console.debug(`[filter] Skipped a fact for ${userId}: ${reason}`);
   }
 
   const targets = forgetTargets ?? [];
@@ -310,11 +311,8 @@ export async function extractAndStoreFacts(
     targets.length === 0
       ? kept
       : kept.filter((fact) => {
-          const hit = targets.find((target) => looksLikeRelearn(fact.content, target));
-          if (hit) {
-            console.log(
-              `[memory] extraction dropped "${fact.content}" for ${userId} — it re-learns a memory just forgotten ("${hit}")`
-            );
+          if (targets.some((target) => looksLikeRelearn(fact.content, target))) {
+            console.log(`[memory] extraction dropped a fact for ${userId}: it re-learns a memory just forgotten`);
             return false;
           }
           return true;
@@ -340,9 +338,7 @@ export async function extractAndStoreFacts(
     survivors.map((f) => ({ content: f.content, category: f.category, confidence: f.confidence }))
   );
 
-  for (const fact of survivors) {
-    console.log(`Stored new fact for ${userId}: ${fact.content}`);
-  }
+  console.log(`[memory] Stored ${ids.length} new facts for ${userId}`);
 
   return ids.length;
 }
