@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.10
+
+- **The log also leaves out codes with Slovenian names**, such as koda, geslo, šifra and PIN, also in the name of a helper, such as `input_number.koda_vrata`. If you have posted a log from an earlier version somewhere public, check it for codes, and look through a new one before you post it.
+- **A message that mentions a code or a password is left out of the log as a whole**, for example a notification that says "Geslo je hruska".
+- If a memory can't be deleted right away, the assistant asks you to try again in a moment and says that you may have to confirm once more. Server 0.22.10.
+
 ## 0.22.9
 
 - **It's harder to make the assistant forget something by accident.** If you repeat the request that started a conversation, it normally asks again instead of deleting. An empty message, or one that came in before its question, doesn't count as a yes either.
