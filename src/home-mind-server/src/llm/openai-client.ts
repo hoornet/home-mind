@@ -9,6 +9,7 @@ import { TopologyScanner } from "../ha/topology-scanner.js";
 import { buildSystemPromptText } from "./prompts.js";
 import { TOOL_DEFINITIONS, toOpenAITools } from "./tool-definitions.js";
 import { handleToolCall, extractAndStoreFacts, type ToolContext } from "./tool-handler.js";
+import { awaitsUser, hasUnshown, isBlank, markShown } from "./forget-confirmations.js";
 import { describeToolCall } from "./log-input.js";
 import { withTokenCap } from "./token-cap.js";
 import { withReasoningEffort } from "./reasoning-effort.js";
@@ -90,12 +91,13 @@ export class OpenAIChatEngine implements IChatEngine {
     request: ChatRequest,
     onChunk?: StreamCallback
   ): Promise<ChatResponse> {
+    const arrived = performance.now();
     const { message, userId, conversationId, isVoice = false, customPrompt } = request;
     // A nonce for this turn, and ONE shared context for the whole turn:
     // forget_memory writes forgetTargets back onto it, so a fresh object per
     // tool call would lose them.
     const turnId = randomUUID();
-    const toolCtx: ToolContext = { conversationId, turnId, userId, memory: this.memory };
+    const toolCtx: ToolContext = { conversationId, turnId, message, arrived, userId, memory: this.memory };
     const toolsUsed: string[] = [];
 
     // 1. Load user's memory
@@ -128,6 +130,9 @@ export class OpenAIChatEngine implements IChatEngine {
       const history = await this.conversations.getConversationHistory(conversationId, 10);
       for (const msg of history) {
         messages.push({ role: msg.role, content: msg.content });
+        // Not the opening message any more, even if the model never said a word.
+        toolCtx.previous ??= "statement";
+        if (msg.role === "assistant") toolCtx.previous = /[?？]/.test(msg.content) ? "question" : "statement";
       }
     }
 
@@ -144,6 +149,8 @@ export class OpenAIChatEngine implements IChatEngine {
     let iterations = 0;
     // Whether every tool in the latest round succeeded; gates ACTION_DONE_REPLY.
     let lastToolsOk = false;
+    // Whether the last call of each tool left the user something to answer.
+    const asks = new Set<string>();
     // Not finish_reason: Gemini reports "stop" on a turn that calls tools.
     while (result.toolCalls.length > 0) {
       iterations++;
@@ -159,6 +166,7 @@ export class OpenAIChatEngine implements IChatEngine {
       });
 
       // Execute all tool calls in parallel
+      for (const tc of result.toolCalls) asks.delete(tc.function.name);
       const toolPromises = result.toolCalls.map(async (tc: FunctionToolCall) => {
         toolsUsed.push(tc.function.name);
 
@@ -187,6 +195,7 @@ export class OpenAIChatEngine implements IChatEngine {
         }
 
         const toolResult = await handleToolCall(this.ha, tc.function.name, args, toolCtx);
+        if (awaitsUser(toolResult)) asks.add(tc.function.name);
         const failed =
           typeof toolResult === "object" && toolResult !== null && "error" in toolResult;
         return {
@@ -215,6 +224,16 @@ export class OpenAIChatEngine implements IChatEngine {
       if (forceAnswer) break;
     }
 
+    const question = asks.size > 0 || hasUnshown(turnId);
+        // The user has to be asked something, and the model said nothing: once more,
+    // in words. Cut off or filtered answers keep their own diagnosis.
+    if (question && isBlank(result.text) && result.toolCalls.length === 0 && !["length", "content_filter"].includes(result.finishReason ?? "")) {
+      // A tool it asks for now is not run, so it is no answer either.
+      result = { ...(await this.streamCompletion(messages, onChunk, true)), toolCalls: [] };
+    }
+    if (isBlank(result.text)) result = { ...result, text: "" };
+    else markShown(turnId);
+
     // Gemini often ends a turn after a successful tool call without a word; a
     // fixed reply is a round-trip faster than asking the model again.
     // Only after a normal stop following tools that all succeeded: a failed
@@ -223,6 +242,7 @@ export class OpenAIChatEngine implements IChatEngine {
       result.text === "" &&
       result.toolCalls.length === 0 &&
       lastToolsOk &&
+      !question &&
       result.finishReason === "stop"
     ) {
       result = { ...result, text: this.config.actionDoneReply };

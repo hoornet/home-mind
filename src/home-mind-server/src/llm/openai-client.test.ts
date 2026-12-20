@@ -46,6 +46,7 @@ vi.mock("./tool-handler.js", () => ({
 import { OpenAIChatEngine } from "./openai-client.js";
 import { resetTokenCapCache } from "./token-cap.js";
 import { handleToolCall, extractAndStoreFacts } from "./tool-handler.js";
+import { isConfirmed, recordPreview } from "./forget-confirmations.js";
 
 describe("OpenAIChatEngine", () => {
   let engine: OpenAIChatEngine;
@@ -947,5 +948,118 @@ describe("OpenAIChatEngine", () => {
       expect(result.response).toBe("Done");
       expect(result.error).toBeUndefined();
     });
+  });
+});
+
+describe("a tool that leaves the user something to answer", () => {
+  const call = { index: 0, id: "c1", function: { name: "forget_memory", arguments: "{}" } };
+  const SILENT = { choices: [{ delta: {}, finish_reason: "stop" }] };
+  // The question counts although the turn after it was left unanswered.
+  const HISTORY = [
+    { role: "assistant", content: "Shall I? Reply yes." },
+    { role: "user", content: "yes" },
+  ];
+  let history: typeof HISTORY;
+  beforeEach(() => void (history = HISTORY));
+  const CALL = { choices: [{ delta: { tool_calls: [call] }, finish_reason: "stop" }] };
+  /** The answers of the model after its first tool call; a function first is that tool's result instead of a preview. */
+  const asked = async (...given: (object | (() => object))[]) => {
+    const own = typeof given[0] === "function" ? (given[0] as () => object) : undefined;
+    const answers = own ? given.slice(1) : given;
+    mockCreate.mockReset();
+    mockCreate.mockResolvedValueOnce(makeStream([CALL]));
+    for (const answer of answers) mockCreate.mockResolvedValueOnce(makeStream([answer]));
+    vi.mocked(handleToolCall).mockImplementationOnce(async (_ha, _tool, _input, ctx) => {
+      if (own) return own();
+      recordPreview("conv-q", "user-1", "fact", { turnId: ctx?.turnId ?? "" });
+      return { confirmation_required: true };
+    });
+    const engine = new OpenAIChatEngine(
+      { llmModel: "m", openaiApiKey: "k", memoryTokenLimit: 1500, actionDoneReply: "Done." } as unknown as Config,
+      { getFactsWithinTokenLimit: vi.fn().mockResolvedValue([]), mark: () => 0 } as unknown as IMemoryStore,
+      { getConversationHistory: () => history, storeMessage: vi.fn() } as unknown as IConversationStore,
+      {} as IFactExtractor,
+      {} as HomeAssistantClient,
+      new DeviceScanner({} as HomeAssistantClient),
+      new TopologyScanner({} as HomeAssistantClient)
+    );
+    const result = await engine.chat({ message: "do it", userId: "user-1", conversationId: "conv-q" });
+    expect(vi.mocked(handleToolCall).mock.lastCall?.[3]).toMatchObject({ message: "do it", arrived: expect.any(Number) });
+    return { result, confirmed: isConfirmed("conv-q", "user-1", "fact", { turnId: "next" }) };
+  };
+  const QUESTION = { choices: [{ delta: { content: "Really?" }, finish_reason: "stop" }] };
+
+  it("asks a silent model once more, without tools", async () => {
+    const { result, confirmed } = await asked(SILENT, QUESTION);
+    expect(result.response).toBe("Really?");
+    expect(mockCreate.mock.calls[2][0].tool_choice).toBe("none");
+    expect(confirmed).toBe(true);
+  });
+
+  it("knows the opening message from one after a turn the model left unanswered", async () => {
+    for (const [before, previous] of [[HISTORY, "question"], [HISTORY.slice(1), "statement"], [[], undefined]] as const) {
+      history = [...before];
+      await asked(QUESTION);
+      expect(vi.mocked(handleToolCall).mock.lastCall?.[3]?.previous).toBe(previous);
+    }
+  });
+
+  it("also when the silent end has no finish reason", async () => {
+    const { result } = await asked({ choices: [{ delta: {} }] }, QUESTION);
+    expect(result.response).toBe("Really?");
+  });
+
+  it("takes spaces next to a dropped tool call for silence", async () => {
+    const spaces = { choices: [{ delta: { content: "    ", tool_calls: [call] }, finish_reason: "stop" }] };
+    const { confirmed } = await asked(SILENT, spaces);
+    expect(confirmed).toBe(false);
+  });
+
+  it("also when another tool ran after it", async () => {
+    const { result } = await asked(CALL, SILENT, QUESTION);
+    expect(result.response).toBe("Really?");
+  });
+
+  it.each([
+    ["only spaces", { choices: [{ delta: { content: "  " }, finish_reason: "stop" }] }],
+    ["another tool call", CALL],
+    ["no finish reason", { choices: [{ delta: {} }] }],
+  ])("says that there was no answer: %s", async (_what, answer) => {
+    const { result, confirmed } = await asked(answer === CALL ? SILENT : answer, answer);
+    expect(result.response).toBe("");
+    expect(result.error?.code).toBe("EMPTY_CONTENT");
+    expect(result.error?.hint).not.toMatch(/limit/);
+    expect(confirmed).toBe(false);
+  });
+
+  it("keeps the reason when the answer was filtered", async () => {
+    const { result } = await asked({ choices: [{ delta: {}, finish_reason: "content_filter" }] });
+    expect(result.error?.code).toBe("CONTENT_FILTERED");
+    expect(mockCreate).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["needs_disambiguation", "no_match"])("asks a silent model once more after %s too", async (flag) => {
+    const { result } = await asked(() => ({ [flag]: true }), SILENT, QUESTION);
+    expect(result.response).toBe("Really?");
+  });
+
+  it("also when an unrelated tool ran after an open lookup", async () => {
+    const OTHER = { choices: [{ delta: { tool_calls: [{ ...call, function: { name: "get_state", arguments: "{}" } }] }, finish_reason: "stop" }] };
+    const { result } = await asked(() => ({ needs_disambiguation: true }), OTHER, SILENT, QUESTION);
+    expect(result.response).toBe("Really?");
+  });
+
+  it("not when the lookup succeeded at the second try", async () => {
+    const { result } = await asked(() => ({ no_match: true }), CALL, SILENT);
+    expect(mockCreate).toHaveBeenCalledTimes(3);
+    expect(result.response).toBe("Done.");
+  });
+
+  it("never reports it as done, and takes no later message for a yes", async () => {
+    const { result, confirmed } = await asked(SILENT, SILENT);
+    expect(result.response).toBe("");
+    expect(result.error?.code).toBe("EMPTY_CONTENT");
+    expect(mockCreate).toHaveBeenCalledTimes(3);
+    expect(confirmed).toBe(false);
   });
 });
