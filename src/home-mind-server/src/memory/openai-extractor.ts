@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import type { ExtractedFact, Fact } from "./types.js";
 import type { IFactExtractor } from "../llm/interface.js";
+import { loggableError, SDK_LOG_LEVEL } from "../llm/provider-error.js";
 import { EXTRACTION_OUTPUT_CAP, EXTRACTION_PROMPT, VALID_CATEGORIES } from "./extraction-prompt.js";
 import { withTokenCap } from "../llm/token-cap.js";
 import { withReasoningEffort, type ReasoningParam } from "../llm/reasoning-effort.js";
@@ -21,6 +22,7 @@ export class OpenAIFactExtractor implements IFactExtractor {
     reasoningEffort?: ReasoningParam["reasoning_effort"]
   ) {
     this.client = new OpenAI({
+      logLevel: SDK_LOG_LEVEL,
       apiKey,
       baseURL: baseUrl,
       defaultHeaders: {
@@ -104,7 +106,7 @@ ${JSON.stringify(factsJson, null, 2)}`;
         const arrayMatch = cleaned.match(/\[[\s\S]*\]/);
         if (!arrayMatch) {
           console.warn(
-            `Fact extractor: response not valid JSON and no array found. Raw: ${cleaned.slice(0, 200)}`
+            `Fact extractor: response not valid JSON and no array found (${cleaned.length} characters)`
           );
           return [];
         }
@@ -112,7 +114,7 @@ ${JSON.stringify(factsJson, null, 2)}`;
           facts = JSON.parse(arrayMatch[0]);
         } catch {
           console.warn(
-            `Fact extractor: regex-extracted JSON slice also failed to parse. Raw: ${cleaned.slice(0, 200)}`
+            `Fact extractor: regex-extracted JSON slice also failed to parse (${cleaned.length} characters)`
           );
           return [];
         }
@@ -136,7 +138,7 @@ ${JSON.stringify(factsJson, null, 2)}`;
           replaces: Array.isArray(f.replaces) ? f.replaces : [],
         }));
     } catch (error) {
-      console.error("Fact extraction failed:", error);
+      console.error("Fact extraction failed:", loggableError(error));
       return [];
     }
   }

@@ -34,7 +34,7 @@ export class SqliteConversationStore implements IConversationStore {
       -- Users we have ever seen. Deliberately separate from messages: message
       -- rows are pruned after 24h by cleanupOldConversations(), so deriving the
       -- user list from them made getKnownUsers() return [] for anyone who had
-      -- not chatted that day — which silently disabled the fact-cleanup job.
+      -- not chatted that day.
       -- Mirrors InMemoryConversationStore's knownUsers set, but durable.
       CREATE TABLE IF NOT EXISTS users (
         user_id TEXT PRIMARY KEY,

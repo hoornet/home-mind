@@ -1,3 +1,4 @@
+import { captureConsole } from "../test-console.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { handleToolCall, extractAndStoreFacts, filterExtractedFacts, normalizeTimestamp, type ToolContext } from "./tool-handler.js";
 import { clearConversation } from "./forget-confirmations.js";
@@ -579,6 +580,71 @@ describe("handleToolCall forget_memory", () => {
   });
 });
 
+describe("handleToolCall forget_memory, two people in one conversation", () => {
+  const ha = {} as unknown as HomeAssistantClient;
+  const NAME = "User's dog is called Fido";
+  const memory = {
+    getFacts: vi.fn(),
+    deleteFact: vi.fn().mockResolvedValue(true),
+  } as unknown as IMemoryStore;
+  const forget = (userId: string, turnId: string) =>
+    handleToolCall(ha, "forget_memory", { query: NAME }, { conversationId: "shared", turnId, userId, memory });
+  const stored = (userId: string) => ({
+    id: `f-${userId}`, userId, content: NAME, category: "identity" as const, confidence: 1,
+    createdAt: new Date(0), lastUsed: new Date(0), useCount: 0,
+  });
+
+  beforeEach(() => {
+    clearConversation("shared");
+    vi.mocked(memory.getFacts).mockImplementation(async (userId) => [stored(userId)]);
+    vi.mocked(memory.deleteFact).mockClear();
+  });
+
+  it("asks each person, whatever the other one was asked", async () => {
+    expect(await forget("anna", "t1")).toMatchObject({ confirmation_required: true });
+    expect(await forget("ben", "t2")).toMatchObject({ confirmation_required: true });
+    expect(memory.deleteFact).not.toHaveBeenCalled();
+
+    expect(await forget("anna", "t3")).toMatchObject({ success: true });
+    expect(memory.deleteFact).toHaveBeenCalledExactlyOnceWith("anna", "f-anna");
+  });
+
+  it("does not tell one person that what the other previewed is gone", async () => {
+    await forget("anna", "t1");
+    vi.mocked(memory.getFacts).mockResolvedValue([]);
+    expect(await forget("ben", "t2")).toMatchObject({ no_match: true });
+    expect(await forget("anna", "t3")).toMatchObject({ already_gone: true });
+  });
+
+  it("keeps what is to be forgotten out of the log", async () => {
+    const logged = captureConsole();
+    await forget("anna", "t1");
+    await forget("anna", "t2");
+    expect(logged()).toContain("[tool] forget_memory called with");
+    expect(logged()).not.toContain("Fido");
+  });
+
+  it("lets a failed deletion be repeated without asking again", async () => {
+    await forget("anna", "t1");
+    vi.mocked(memory.deleteFact).mockResolvedValueOnce(false);
+    expect(await forget("anna", "t2")).toHaveProperty("error");
+    expect(await forget("anna", "t3")).toMatchObject({ success: true });
+  });
+});
+
+describe("a tool call with a code", () => {
+  it("keeps it out of the log, also when Home Assistant repeats it", async () => {
+    const refusing = {
+      callServiceAsAssistant: vi.fn().mockRejectedValue(new Error("HA API error 400: Invalid code 4711")),
+    } as unknown as HomeAssistantClient;
+    const logged = captureConsole();
+    await handleToolCall(refusing, "call_service", { domain: "lock", service: "unlock", data: { code: "4711" } });
+    expect(logged()).toContain("failed in");
+    expect(logged()).toContain("HA API error 400");
+    expect(logged()).not.toContain("4711");
+  });
+});
+
 describe("extractAndStoreFacts forget filtering", () => {
   let memory: IMemoryStore;
   const extracted = (facts: ExtractedFact[]) =>
@@ -618,6 +684,21 @@ describe("extractAndStoreFacts forget filtering", () => {
     expect(n).toBe(1);
     const stored = (memory.addFacts as ReturnType<typeof vi.fn>).mock.calls[0][1];
     expect(stored[0].content).toContain("honeybee");
+  });
+
+  it("logs how many facts it learned, not what they say", async () => {
+    const logged = captureConsole();
+    const learn = (contents: string[]) =>
+      extractAndStoreFacts(
+        memory,
+        extracted(contents.map((content) => ({ content, category: "identity" as const, confidence: 1 }))),
+        "user-1", "x", "y", ["User's dog is called Fido"]
+      );
+    await learn(["The user's dog is called Fido", "User's cat is called Tom", "Tom is now asleep"]);
+    expect(logged()).toContain("Stored 1 new facts");
+    expect(logged()).toContain("[filter]");
+    expect(logged()).toContain("dropped");
+    expect(logged()).not.toMatch(/Fido|Tom/);
   });
 
   it("keeps an unrelated fact learned in the same turn", async () => {

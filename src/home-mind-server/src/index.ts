@@ -187,7 +187,7 @@ Ready to accept requests at http://localhost:${config.port}
 });
 
 // Start periodic memory cleanup
-const cleanupJob = new MemoryCleanupJob(memory, conversations, config.memoryCleanupIntervalHours);
+const cleanupJob = new MemoryCleanupJob(conversations, config.memoryCleanupIntervalHours);
 cleanupJob.start();
 
 // With the tools bounded, a home that exposes nothing gives the assistant

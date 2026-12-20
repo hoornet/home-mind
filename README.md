@@ -302,7 +302,7 @@ Both install paths for this repo, the add-on and Docker Compose, are in the [Qui
 - [x] Auto-detect and respond in user's language
 - [x] Custom system prompt (AI personality customization)
 - [x] Persistent conversation history (SQLite)
-- [x] Automatic memory cleanup (low-confidence fact pruning)
+- [x] Automatic cleanup of old conversation history
 - [x] Device Capability Index (pre-scanned light params, no per-request re-discovery)
 - [x] Per-entity device overrides (`DEVICE_OVERRIDES`) for firmware quirks
 - [x] Home Layout Index (floor/room awareness via HA template API)
@@ -367,9 +367,9 @@ docker compose restart             # Restart both services
 ### Memory not working
 
 1. Check Shodh is healthy: `curl http://localhost:3030/health`
-2. Look for "Extracted facts" in server logs
+2. Look for a line starting with `[memory] Stored` in the server log
 3. Memory requires explicit statements like "remember that..." or corrections
-4. If running an OpenAI-compatible local model (Ollama, LM Studio) and facts aren't being stored, run with `LOG_LEVEL=debug` and look for `Fact extractor:` warnings. Some models return JSON in shapes the extractor has to recover from (single object instead of array, trailing prose after the JSON). As of 0.15.1 the extractor handles both, but a warning here means the response shape was unrecoverable and it's worth opening an issue with the raw output.
+4. If running an OpenAI-compatible local model (Ollama, LM Studio) and facts aren't being stored, run with `LOG_LEVEL=debug` and look for `Fact extractor:` warnings. Some models return JSON in shapes the extractor has to recover from (single object instead of array, trailing prose after the JSON). As of 0.15.1 the extractor handles both, but a warning here means the response shape was unrecoverable and it's worth opening an issue with the model's name and that line.
 
 ### Empty responses on qwen3.x and some OpenAI-compatible models
 
