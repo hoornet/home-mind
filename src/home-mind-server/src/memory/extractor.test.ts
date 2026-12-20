@@ -1,3 +1,4 @@
+import { APIError } from "@anthropic-ai/sdk/error";
 import { captureConsole } from "../test-console.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
@@ -42,6 +43,17 @@ describe("FactExtractor", () => {
     expect(await extractor.extract("My dog is Fido", "Noted.")).toEqual([]);
     expect(logged()).toContain("characters");
     expect(logged()).not.toContain("Fido");
+  });
+
+  it("logs why the provider refused, without what it sent back", async () => {
+    const logged = captureConsole();
+    mockCreate.mockRejectedValue(
+      APIError.generate(400, { error: { message: "Not allowed" }, input: "Fido" }, undefined, new Headers({ "set-cookie": "cookie" }))
+    );
+    expect(await extractor.extract("My dog is Fido", "Noted.")).toEqual([]);
+    expect(logged()).toContain("HTTP 400");
+    expect(logged()).toContain("Not allowed");
+    expect(logged()).not.toMatch(/Fido|cookie/);
   });
 
   it("reads past a leading thinking block", async () => {

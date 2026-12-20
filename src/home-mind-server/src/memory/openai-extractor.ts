@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import type { ExtractedFact, Fact } from "./types.js";
 import type { IFactExtractor } from "../llm/interface.js";
+import { loggableError } from "../llm/provider-error.js";
 import { EXTRACTION_OUTPUT_CAP, EXTRACTION_PROMPT, VALID_CATEGORIES } from "./extraction-prompt.js";
 import { withTokenCap } from "../llm/token-cap.js";
 import { withReasoningEffort, type ReasoningParam } from "../llm/reasoning-effort.js";
@@ -136,7 +137,7 @@ ${JSON.stringify(factsJson, null, 2)}`;
           replaces: Array.isArray(f.replaces) ? f.replaces : [],
         }));
     } catch (error) {
-      console.error("Fact extraction failed:", error);
+      console.error("Fact extraction failed:", loggableError(error));
       return [];
     }
   }

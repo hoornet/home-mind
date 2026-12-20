@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import { z } from "zod";
 import type { IChatEngine } from "../llm/interface.js";
+import { loggableError, publicErrorMessage } from "../llm/provider-error.js";
 import type { IMemoryStore } from "../memory/interface.js";
 import type { IConversationStore } from "../memory/types.js";
 
@@ -114,12 +115,12 @@ export function createRouter(
       });
       res.json(response);
     } catch (error) {
-      console.error("Chat error:", error);
+      console.error("Chat error:", loggableError(error));
       if ((error as any)?.status === 402) {
         res.status(402).json({ error: "usage_limit_reached" });
         return;
       }
-      const message = error instanceof Error ? error.message : "Unknown error";
+      const message = publicErrorMessage(error);
       res.status(500).json({ error: message });
     }
   });
@@ -160,13 +161,13 @@ export function createRouter(
       res.write(`event: done\ndata: ${JSON.stringify(response)}\n\n`);
       res.end();
     } catch (error) {
-      console.error("Chat stream error:", error);
+      console.error("Chat stream error:", loggableError(error));
       if ((error as any)?.status === 402) {
         res.write(`event: error\ndata: ${JSON.stringify({ error: "usage_limit_reached" })}\n\n`);
         res.end();
         return;
       }
-      const message = error instanceof Error ? error.message : "Unknown error";
+      const message = publicErrorMessage(error);
       res.write(`event: error\ndata: ${JSON.stringify({ error: message })}\n\n`);
       res.end();
     }
