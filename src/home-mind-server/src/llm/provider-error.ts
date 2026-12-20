@@ -139,11 +139,8 @@ function reasonOf(error: ProviderError): string {
   return passedOn ? `${own} ${passedOn}` : own;
 }
 
-/** An answer that is no JSON object, in the SDK's words: without data, and without the details Anthropic's SDK adds. */
-function plainMessage(error: ProviderError): string {
-  const message = error.message.replace(/ \(request_id: .*$/s, "");
-  return /[{[]/.test(message) ? "no message" : message;
-}
+/** An answer that is no JSON object, in the SDK's words: without the details Anthropic's SDK adds. */
+const plainMessage = (error: ProviderError): string => error.message.replace(/ \(request_id: .*$/s, "");
 
 interface Body {
   status?: unknown;
@@ -157,7 +154,9 @@ interface Body {
 const text = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
 
 /** The reason, from the places providers put it. */
-function reasonIn(body: Body | null): string | undefined {
+function reasonIn(answer: Body | Body[] | null): string | undefined {
+  // Gemini puts its error in a list.
+  const body = Array.isArray(answer) ? answer[0] : answer;
   const detail = Array.isArray(body?.detail) ? (body.detail[0] as { msg?: unknown } | null)?.msg : body?.detail;
   return text(body) ?? text(body?.error?.message) ?? text(body?.message) ?? text(body?.error) ?? text(detail);
 }
@@ -179,13 +178,15 @@ function deepestCause(error: Error): string | undefined {
   return cause instanceof Error ? cause.message : undefined;
 }
 
-const KEY_PREFIX = /^(?:(?:sk|gsk|pk|hf|xai|pplx)[-_]|AIza)/;
+const KEY_PREFIX = /(?:^|[-_])(?:sk|gsk|pk|hf|xai|pplx)[-_]|AIza/;
 
-/** A provider's words without keys and without quoted sentences, on one line. As good as it gets for free text. */
+/** A provider's words without data, keys and quoted sentences, on one line. As good as it gets for free text. */
 function clean(message: string): string {
   const line = message
     .slice(0, 1000)
     .replace(/\s+/g, " ")
+    // From where data starts, as in `failed: {"input": …`, but not at `messages[0]`.
+    .replace(/(?:\{|\[(?=\s*[{["'])).*$/, "(data)")
     .replace(/\b(?:(?:sk|gsk|pk|hf|xai|pplx)[-_]|Bearer )[\w*.-]+|\b[A-Za-z0-9]{24,}\b|\bAIza[\w-]+/g, "(key)")
     // A quoted name ("max_tokens") says what is wrong; a quoted sentence is someone's words.
     .replace(/(^|[\s(:[=,{])(["'`])((?:(?!\2(?!\w)).)*\s(?:(?!\2(?!\w)).)*)(?:\2(?!\w)|$)/g, "$1(quoted text)")

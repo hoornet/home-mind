@@ -154,10 +154,12 @@ describe("provider errors", () => {
         { detail: "model llama is missing" },
         { detail: [{ msg: "model llama is missing", input: "WXYZ" }] },
         { message: "model llama is missing" },
+        [{ error: { message: "model llama is missing" } }],
       ]) {
         const line = "HTTP 400: model llama is missing (request req_1)";
         expect(await bothLog(body)).toEqual([line, line]);
       }
+      expect((await bothLog({ message: "messages[0].content is empty" }))[0]).toContain("messages[0].content is empty");
       expect((await bothLog({ error: "invalid_request", message: "model llama is missing" }))[0]).toContain("is missing");
       const raw = JSON.stringify({ detail: "model llama is missing" });
       expect(loggableError(openai(400, { message: "Provider returned error", metadata: { raw } }))).toContain("is missing");
@@ -169,11 +171,16 @@ describe("provider errors", () => {
         { error: { code: "invalid_request", metadata: { flagged_input: "WXYZ", code: 4729 } } },
         { detail: [{ input: { code: "WXYZ" } }] },
         [{ input: "WXYZ" }],
-        '{"input": WXYZ',
       ]) {
         const lines = (await bothLog(body, "my dog WXYZ")).join("\n");
         expect(lines).toContain("no message");
         expect(lines).not.toMatch(/WXYZ|4729/);
+      }
+      const data = JSON.stringify({ flagged_input: "WXYZ", code: 4711 });
+      for (const body of [data, `"${data}"`, '{"input": WXYZ', { error: data }, { message: `failed: ${data}` }, { error: { message: `failed: [${data}` } }]) {
+        const lines = (await bothLog(body, "req-sk-proj-WXYZ")).join("\n");
+        expect(lines).toMatch(/\(data\)|no message/);
+        expect(lines).not.toMatch(/WXYZ|4711/);
       }
       const plain = (await bothLog("upstream down", "my dog WXYZ")).join("\n");
       expect(plain).toContain("upstream down");
