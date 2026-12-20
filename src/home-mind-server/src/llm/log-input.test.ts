@@ -29,6 +29,8 @@ describe("describeToolInput", () => {
 
   it("leaves ordinary text that only mentions a code alone", () => {
     expect(describeToolInput("search_entities", { query: "postcode sensor" })).toBe('{"query":"postcode sensor"}');
+    expect(describeToolInput("search_entities", { query: "code 4711" })).not.toContain("4711");
+    expect(describeToolInput("get_state", { entity_id: "sensor.koda_vrat" })).toContain("sensor.koda_vrat");
   });
 
   it("does not take a shopping list for a pin", () => {
@@ -68,6 +70,43 @@ describe("describeToolInput", () => {
       const shown = describeToolInput("call_service", input);
       expect(shown).not.toContain("4711");
       expect(shown).toContain("(not logged)");
+    }
+  });
+
+  it("hides codes with a Slovenian name, too", () => {
+    for (const input of [
+      { domain: "input_number", service: "set_value", entity_id: "input_number.koda_vrata", data: { value: 4711 } },
+      { domain: "input_number", service: "set_value", entity_id: "input_number.sifra_alarma", data: { value: 4711 } },
+      { domain: "notify", service: "phone", data: { vratnaKoda: 4711 } },
+      { domain: "notify", service: "phone", data: { geslo: "x4711" } },
+      { domain: "notify", service: "phone", data: { seznam_kod: "4711" } },
+      { domain: "input_number", service: "set_value", entity_id: "input_number.seznam_pinov", data: { value: 4711 } },
+      ...["Koda je 4711", "4711 je nova koda", "Nastavi kodo za vrata na 4711", "Šifra alarma: 4711", "S\u030Cifra je 4711", "geslo=x4711", "PIN-a 4711 ne povej", "Brez pina 4711 ne gre", "K pinu 4711", "S pinom 4711", "Vnesi enega od pinov 4711", "Pini so 4711 in 4712",
+        "Pri kodi 4711 pritisni OK", "4711 in 1234 sta kodi.", "Obe kodi sta 4711 in 1234", "Ena izmed kod je 4711", "Med kodama 4711 in 3311", "Med gesloma x4711 in y",
+        "Koda za odklepanje vhodnih vrat na dvorišču je 4711", "Nastavi input_number.koda_vrata na 4711", "code\u0301: 4711", '[{"geslo" "x4711"}']
+        .map((message) => ({ domain: "notify", service: "phone", data: { message } })),
+    ]) {
+      const shown = describeToolInput("call_service", input);
+      expect(shown).not.toContain("4711");
+      expect(shown).toContain("(not logged)");
+    }
+  });
+
+  it("hides a password that is a word", () => {
+    for (const message of ["Geslo je hruska", "Geslo za Wi-Fi: hruska", "The password is hruska", "Vhodna koda je hruska", '[{"geslo" "hruska"}', '[{"gesloZaVrata" "hruska"}'])
+      for (const data of [{ message }, { query: message }]) expect(describeToolInput("call_service", { data })).not.toContain("hruska");
+  });
+
+  it("is quick about a long text", () => {
+    const start = performance.now();
+    for (const word of ["geslo_", "password_", "code", "koda ", "pin_", "input_number.", "gesloZa"])
+      describeToolInput("call_service", { data: { message: word.repeat(20000) } });
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  it("does not take a car or a media player for a code", () => {
+    for (const text of ["Škoda ima 4711 km", "Na Kodi je 4711 filmov", "Klici kodi.call 4711", "media_player.kodi 4711", "kodek 4711", "skoda_range: 4711"]) {
+      expect(describeToolInput("call_service", { data: { message: text } })).toContain("4711");
     }
   });
 

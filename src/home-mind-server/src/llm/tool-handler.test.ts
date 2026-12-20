@@ -683,6 +683,28 @@ describe("handleToolCall forget_memory, two people in one conversation", () => {
   });
 });
 
+describe("forgetting after a failed deletion", () => {
+  const ha = {} as unknown as HomeAssistantClient;
+  const stored = (id: string, content: string) => ({
+    id, userId: "anna", content, category: "identity" as const, confidence: 1,
+    createdAt: new Date(0), lastUsed: new Date(0), useCount: 0,
+  });
+
+  it("promises nothing about the next time when a deletion fails", async () => {
+    clearConversation("failed");
+    const memory = {
+      getFacts: vi.fn().mockResolvedValue([stored("f-1", "My dog is called Fido")]),
+      deleteFact: vi.fn().mockResolvedValue(false),
+    } as unknown as IMemoryStore;
+    const message = "Forget the name of my dog";
+    const ask = (turnId: string, said: string) =>
+      handleToolCall(ha, "forget_memory", { query: "My dog is called Fido" }, { conversationId: "failed", turnId: nextTurn(turnId), userId: "anna", memory, message: said });
+    await ask("t1", message);
+    expect(await ask("t2", "yes")).toMatchObject({ error: expect.stringContaining("may have to confirm once more") });
+    expect(await ask("t3", message)).toMatchObject({ confirmation_required: true });
+  });
+});
+
 describe("a tool call with a code", () => {
   it("keeps it out of the log, also when Home Assistant repeats it", async () => {
     const refusing = {
