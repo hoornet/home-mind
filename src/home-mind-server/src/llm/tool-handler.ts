@@ -243,7 +243,7 @@ export async function handleToolCall(
           rearm(conversationId, ctx.userId, group.normalized, turnId);
           result = {
             error:
-              "The memory service could not delete that right now. Tell the user it didn't work and to ask again in a moment — a repeat request will delete it without another confirmation.",
+              "The memory service could not delete that right now. Tell the user it didn't work and to ask again in a moment. They may have to confirm once more.",
           };
           break;
         }
