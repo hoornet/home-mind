@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.9
+
+- **It's harder to make the assistant forget something by accident.** If you repeat the request that started a conversation, it normally asks again instead of deleting. An empty message, or one that came in before its question, doesn't count as a yes either.
+- **A model that says nothing when it should ask gets a second chance to**, if you use an OpenAI-compatible provider. The reply set for finished actions is kept for actions that were carried out.
+- **The log leaves out what is written into text helpers**, such as `input_text.door_code`, whatever they are called. It also recognises more number helpers that hold a code, such as `input_number.alarm_pin`, and more ways of writing codes and passwords. If you have posted a log from an earlier version somewhere public, check it for codes.
+- **The conversation cleanup interval can be any number of hours.** The longest is 596 hours, just under 25 days, and higher values are treated as that. Server 0.22.9.
+
 ## 0.22.8
 
 - **A yes to forgetting counts only for the user who was asked**, also when several Home Assistant users share a conversation.
