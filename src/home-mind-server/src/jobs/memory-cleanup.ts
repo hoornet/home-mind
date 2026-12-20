@@ -29,9 +29,11 @@ export class MemoryCleanupJob {
       return;
     }
 
-    const intervalMs = this.intervalHours * 60 * 60 * 1000;
+    // The longest a timer can wait: Node takes anything above for 1 ms.
+    const hours = Math.min(this.intervalHours, 596);
+    const intervalMs = hours * 60 * 60 * 1000;
 
-    console.log(`[cleanup] Cleanup scheduled every ${this.intervalHours}h`);
+    console.log(`[cleanup] Cleanup scheduled every ${hours}h`);
 
     // Initial run after 30s (let server fully start)
     this.initialDelay = setTimeout(() => {

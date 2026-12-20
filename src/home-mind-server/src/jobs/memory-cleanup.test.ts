@@ -44,6 +44,16 @@ describe("MemoryCleanupJob", () => {
     expect(cleanupOldConversations).toHaveBeenCalledTimes(2);
   });
 
+  it("does not run nonstop on an interval longer than a timer can wait", async () => {
+    const running = job(1000);
+    running.start();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(cleanupOldConversations).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2 ** 31);
+    expect(cleanupOldConversations).toHaveBeenCalledTimes(2);
+    running.stop();
+  });
+
   it("survives a failure", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     cleanupOldConversations.mockRejectedValue(new Error("disk"));

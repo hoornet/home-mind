@@ -35,6 +35,47 @@ describe("describeToolInput", () => {
     expect(describeToolInput("call_service", { data: { shopping: "milk" } })).toContain("milk");
   });
 
+  it("finds a PIN written digit by digit", () => {
+    expect(describeToolInput("call_service", { data: { message: "Your PIN is 4 7 1 1" } })).not.toContain("4 7 1 1");
+  });
+
+  it("finds a code whose name is written as one word or in plain text", () => {
+    for (const data of [{ passWord: "4711" }, { doorPINValue: "4711" }, "The door code is 4711", "Use 4711 as the door code", "Your door code for the garage door is 4711", "doorPINValue: 4711", '"code: 4711"', { userPin: "4711" }, { userpin: "4711" }, { userPIN: 4711 }, "code: 4711", "entity_id: lock.door\nuserPin: 4711"]) {
+      expect(describeToolInput("call_service", { data })).not.toContain("4711");
+    }
+  });
+
+  it("hides what is written into a text helper, and into a number named after a code", () => {
+    const data = { value: "4711" };
+    for (const input of [
+      { domain: "input_text", service: "set_value", entity_id: "input_text.door_code", data },
+      { domain: "input_text", service: "set_value", entity_id: "input_text.garaza", data: JSON.stringify(data) },
+      { domain: "text", service: "set_value", data: { ...data, device_id: "abc" } },
+      { domain: "input_number", service: "set_value", entity_id: "input_number.alarm_pin", data: { value: 4711 } },
+      { action: [{ action: "input_text.set_value", target: { entity_id: "input_text.x" }, data }] },
+      { domain: "input_number", service: "set_value", entity_id: "input_number.garage_pin2", data: { value: 4711 } },
+      { domain: "scene", service: "apply", data: { entities: { "input_text.garage": "4711" } } },
+      { domain: "scene", service: "apply", data: { entities: { "input_text.garage": { state: "4711" } } } },
+      { domain: "input_number", service: "set_value", entity_id: "input_number.doorpin2", data: { value: 4711 } },
+      { domain: "input_number", service: "set_value", entity_id: "input_number.garage_2pin", data: { value: 4711 } },
+      { domain: "input_number", service: "set_value", entity_id: "input_number.userPin", data: { value: 4711 } },
+      { action: '[{"service":"input_\\u0074ext.set_value","data":{"value":"4711"}}]' },
+      { domain: "text", service: "set_value", data: JSON.stringify(JSON.stringify({ value: "4711" })) },
+      { domain: "scene", service: "apply", data: "entities:\n  input_text.garage: 4711" },
+      { action: "service: input_text.set_value\ndata:\n  value: 4711" },
+      { action: JSON.stringify([{ service: "input_text.set_value", data }]) },
+    ]) {
+      const shown = describeToolInput("call_service", input);
+      expect(shown).not.toContain("4711");
+      expect(shown).toContain("(not logged)");
+    }
+  });
+
+  it("still shows the value of any other number", () => {
+    const input = { domain: "input_number", service: "set_value", entity_id: "input_number.spin_speed", data: { value: 21 } };
+    expect(describeToolInput("call_service", input)).toContain('"value":21');
+  });
+
   it("does not show what the user wants forgotten", () => {
     expect(describeToolInput("forget_memory", { query: "User's dog is called Fido" })).not.toContain("Fido");
   });

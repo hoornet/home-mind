@@ -14,8 +14,11 @@ import {
   MATCH_THRESHOLD,
 } from "../memory/fact-resolution.js";
 import {
+  type Turn,
   isConfirmed,
+  noteRequest,
   recordPreview,
+  rearm,
   pendingIdentities,
   clearIdentity,
 } from "./forget-confirmations.js";
@@ -29,10 +32,8 @@ import {
  * writes `forgetTargets` back onto it, and a fresh object per call would
  * silently drop them.
  */
-export interface ToolContext {
+export interface ToolContext extends Partial<Turn> {
   conversationId?: string;
-  /** A nonce unique to this assistant turn (one per chat() call). */
-  turnId?: string;
   /** The requesting user — required for memory tools. */
   userId?: string;
   /** The memory store — required for memory tools. */
@@ -166,6 +167,7 @@ export async function handleToolCall(
           break;
         }
 
+        if (ctx.conversationId && ctx.turnId) noteRequest(ctx.conversationId, { ...ctx, turnId: ctx.turnId });
         const facts = await ctx.memory.getFacts(ctx.userId);
 
         // Was the memory we already previewed removed in the meantime? Then
@@ -219,8 +221,8 @@ export async function handleToolCall(
           break;
         }
 
-        if (!isConfirmed(conversationId, ctx.userId, group.normalized, turnId)) {
-          recordPreview(conversationId, ctx.userId, group.normalized, turnId);
+        if (!isConfirmed(conversationId, ctx.userId, group.normalized, { ...ctx, turnId })) {
+          recordPreview(conversationId, ctx.userId, group.normalized, { ...ctx, turnId });
           result = {
             confirmation_required: true,
             memory_to_forget: group.content,
@@ -238,7 +240,7 @@ export async function handleToolCall(
         if (failures > 0) {
           // Re-arm with the CURRENT turnId so "try again" next turn commits
           // straight away instead of restarting the confirmation.
-          recordPreview(conversationId, ctx.userId, group.normalized, turnId);
+          rearm(conversationId, ctx.userId, group.normalized, turnId);
           result = {
             error:
               "The memory service could not delete that right now. Tell the user it didn't work and to ask again in a moment — a repeat request will delete it without another confirmation.",

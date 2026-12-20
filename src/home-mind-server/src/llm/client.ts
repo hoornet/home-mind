@@ -9,6 +9,7 @@ import { TopologyScanner } from "../ha/topology-scanner.js";
 import { buildSystemPrompt, type CachedSystemPrompt } from "./prompts.js";
 import { HA_TOOLS } from "./tools.js";
 import { handleToolCall, extractAndStoreFacts, type ToolContext } from "./tool-handler.js";
+import { isBlank, markShown } from "./forget-confirmations.js";
 import {
   readUsage,
   describeUsage,
@@ -72,12 +73,13 @@ export class LLMClient implements IChatEngine {
     request: ChatRequest,
     onChunk?: StreamCallback
   ): Promise<ChatResponse> {
+    const arrived = performance.now();
     const { message, userId, conversationId, isVoice = false, customPrompt } = request;
     // A nonce for this turn, and ONE shared context for the whole turn:
     // forget_memory writes forgetTargets back onto it, so a fresh object per
     // tool call would lose them.
     const turnId = randomUUID();
-    const toolCtx: ToolContext = { conversationId, turnId, userId, memory: this.memory };
+    const toolCtx: ToolContext = { conversationId, turnId, message, arrived, userId, memory: this.memory };
     const toolsUsed: string[] = [];
 
     // 1. Load user's memory
@@ -108,6 +110,9 @@ export class LLMClient implements IChatEngine {
       const history = await this.conversations.getConversationHistory(conversationId, 10);
       for (const msg of history) {
         messages.push({ role: msg.role, content: msg.content });
+        // Not the opening message any more, even if the model never said a word.
+        toolCtx.previous ??= "statement";
+        if (msg.role === "assistant") toolCtx.previous = /[?？]/.test(msg.content) ? "question" : "statement";
       }
     }
 
@@ -178,10 +183,13 @@ export class LLMClient implements IChatEngine {
 
     // 5. Extract final text response
     // All of it: a model that thinks can write on both sides of a thinking block.
-    const responseText = response.content
+    const written = response.content
       .filter((c): c is Anthropic.TextBlock => c.type === "text")
       .map((c) => c.text)
       .join("");
+    const responseText = isBlank(written) ? "" : written;
+
+    if (responseText !== "") markShown(turnId);
 
     // 6. Store assistant response in conversation history
     if (conversationId && responseText) {

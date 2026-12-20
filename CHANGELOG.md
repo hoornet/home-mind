@@ -2,6 +2,15 @@
 
 All notable changes to Home Mind are documented here.
 
+## [0.22.9] - 2026-12-20
+
+### Changed (llm/, jobs/)
+- **It's harder to make the assistant forget something by accident.** If you repeat the request that started a conversation, it normally asks again instead of deleting. An empty message, or one that came in before its question, doesn't count as a yes either. If an OpenAI-compatible model says nothing when it should ask, it gets a second chance to, and `ACTION_DONE_REPLY` is kept for actions that were carried out.
+- **The log leaves out what is written into text helpers**, such as `input_text.door_code`, whatever they are called. It also recognises more number helpers that hold a code, such as `input_number.alarm_pin`, and more ways of writing codes and passwords. If you have posted a log from an earlier version somewhere public, check it for codes.
+- `MEMORY_CLEANUP_INTERVAL_HOURS` can be any number of hours. The longest interval is 596 hours, just under 25 days, and higher values are treated as that.
+
+No configuration change.
+
 ## [0.22.8] - 2026-12-20
 
 ### Changed (llm/, memory/, api/)

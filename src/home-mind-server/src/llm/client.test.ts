@@ -24,6 +24,8 @@ vi.mock("./tool-handler.js", () => ({
   extractAndStoreFacts: vi.fn().mockResolvedValue(1),
 }));
 
+import { handleToolCall } from "./tool-handler.js";
+import { isConfirmed, recordPreview } from "./forget-confirmations.js";
 import { LLMClient } from "./client.js";
 
 function finalMessage(overrides: Record<string, unknown>) {
@@ -47,6 +49,7 @@ function finalMessage(overrides: Record<string, unknown>) {
 describe("LLMClient (Anthropic engine)", () => {
   let engine: LLMClient;
   let config: Config;
+  let history: ReturnType<typeof vi.fn>;
   let memory: IMemoryStore;
 
   beforeEach(() => {
@@ -59,11 +62,12 @@ describe("LLMClient (Anthropic engine)", () => {
       logLevel: "info",
     } as Config;
 
+    history = vi.fn().mockReturnValue([]);
     memory = {
       getFactsWithinTokenLimit: vi.fn().mockResolvedValue([]),
     } as unknown as IMemoryStore;
     const conversations = {
-      getConversationHistory: vi.fn().mockReturnValue([]),
+      getConversationHistory: history,
       storeMessage: vi.fn(),
     } as unknown as IConversationStore;
     const scanner = {
@@ -94,6 +98,37 @@ describe("LLMClient (Anthropic engine)", () => {
     );
     await engine.chat({ message: "Hi", userId: "u" });
     expect(vi.mocked(memory.getFactsWithinTokenLimit).mock.calls).toEqual([["u", 1500]]);
+  });
+
+  it("counts a preview only when it was put into words", async () => {
+    history.mockReturnValue([{ role: "assistant", content: "Shall I?" }]);
+    for (const [text, confirmed] of [["", false], ["  ", false], ["\u200b", false], ["Really?", true]] as const) {
+      vi.mocked(handleToolCall).mockImplementationOnce(async (_ha, _tool, _input, ctx) => {
+        recordPreview("conv-q", "user-1", "fact", { turnId: ctx?.turnId ?? "" });
+        return { confirmation_required: true };
+      });
+      mockStream.mockReturnValueOnce(
+        finalMessage({ content: [{ type: "tool_use", id: "t1", name: "x", input: {} }], stop_reason: "tool_use" })
+      );
+      mockStream.mockReturnValueOnce(finalMessage({ content: text ? [{ type: "text", text }] : [] }));
+      const { response, error } = await engine.chat({ message: "Hi", userId: "u", conversationId: "conv-q" });
+      expect(error ? "" : response).toBe(confirmed ? text : "");
+      expect(error === undefined).toBe(confirmed);
+      expect(vi.mocked(handleToolCall).mock.lastCall?.[3]).toMatchObject({ message: "Hi", previous: "question", arrived: expect.any(Number) });
+      expect(isConfirmed("conv-q", "user-1", "fact", { turnId: "next" })).toBe(confirmed);
+    }
+  });
+
+  it("knows the opening message from one after a turn the model left unanswered", async () => {
+    for (const [before, previous] of [[[], undefined], [[{ role: "user", content: "Forget it" }], "statement"]] as const) {
+      history.mockReturnValue(before);
+      mockStream.mockReturnValueOnce(
+        finalMessage({ content: [{ type: "tool_use", id: "t1", name: "x", input: {} }], stop_reason: "tool_use" })
+      );
+      mockStream.mockReturnValueOnce(finalMessage({ content: [{ type: "text", text: "Hello" }] }));
+      await engine.chat({ message: "yes", userId: "u", conversationId: "conv-q" });
+      expect(vi.mocked(handleToolCall).mock.lastCall?.[3]?.previous).toBe(previous);
+    }
   });
 
   it("uses the shared ceiling by default", async () => {
