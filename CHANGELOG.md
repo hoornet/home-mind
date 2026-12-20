@@ -2,6 +2,16 @@
 
 All notable changes to Home Mind are documented here.
 
+## [0.22.8] - 2026-12-20
+
+### Changed (llm/, memory/, api/)
+- **Forgetting is confirmed by the person who asked for it.** When several people share a conversation, the assistant waits for a yes from the one who wanted something forgotten.
+- **The log holds less of what you say.** Lock and alarm codes, what you ask the assistant to forget, and the text of memories no longer appear in it. If you have posted a log from an earlier version somewhere public, check it for codes.
+- **An error from your AI provider is now one short line in the log**, with the status, the reason and the request ID. The app gets only the kind of error and a hint, such as "Check the API key".
+- **Remembered facts stay until they are replaced or forgotten.** The cleanup job no longer judges stored facts again. `MEMORY_CLEANUP_INTERVAL_HOURS` now only sets how often conversation history older than a day is removed.
+
+No configuration change.
+
 ## [0.22.7] - 2026-12-19
 
 ### Changed (config.ts)
