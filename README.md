@@ -302,7 +302,7 @@ Both install paths for this repo, the add-on and Docker Compose, are in the [Qui
 - [x] Auto-detect and respond in user's language
 - [x] Custom system prompt (AI personality customization)
 - [x] Persistent conversation history (SQLite)
-- [x] Automatic memory cleanup (low-confidence fact pruning)
+- [x] Automatic cleanup of old conversation history
 - [x] Device Capability Index (pre-scanned light params, no per-request re-discovery)
 - [x] Per-entity device overrides (`DEVICE_OVERRIDES`) for firmware quirks
 - [x] Home Layout Index (floor/room awareness via HA template API)

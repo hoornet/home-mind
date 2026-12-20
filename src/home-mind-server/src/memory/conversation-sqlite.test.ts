@@ -67,7 +67,7 @@ describe("SqliteConversationStore", () => {
   it("still knows a user after their messages are pruned", () => {
     // Regression: known users used to be SELECT DISTINCT user_id FROM messages,
     // so a user who hadn't chatted in 24h vanished from the list the moment
-    // cleanupOldConversations() ran — silently disabling the fact-cleanup job.
+    // cleanupOldConversations() ran.
     const db = (store as unknown as { db: import("better-sqlite3").Database }).db;
     const oldDate = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
     store.storeMessage("conv-old", "user-1", "user", "Hello");

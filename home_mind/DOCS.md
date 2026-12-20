@@ -66,7 +66,7 @@ Finally set Home Mind as the conversation agent under
 | `layout_from_exposed` | on | Build the home layout from the entities exposed to Assist (Settings, Voice assistants, Expose). Off filters by device type instead. |
 | `tools_from_exposed` | on | The assistant can read and control only the entities exposed to Assist, like Home Assistant's own agent; if nothing is exposed, it reaches nothing. Turn off to let it reach every entity in the house. Either way it sticks to everyday device control: it never restarts Home Assistant, the host or add-ons, runs shell or REST commands or MQTT, or uses other integrations' own services; put those in an exposed script if you want it to run them. |
 | `memory_token_limit` | `3000` | Maximum tokens of recalled memory injected into a prompt. |
-| `memory_cleanup_interval_hours` | `6` | How often faded memories are pruned. `0` disables it. |
+| `memory_cleanup_interval_hours` | `6` | How often conversation history older than a day is removed. `0` keeps it. Remembered facts are never removed by this. |
 | `conversation_storage` | `sqlite` | `sqlite` keeps conversation history across restarts in `/data`, `memory` forgets it. |
 | `log_level` | `info` | `debug` also raises the Shodh Memory log level. |
 
