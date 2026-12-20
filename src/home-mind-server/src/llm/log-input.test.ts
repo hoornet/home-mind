@@ -48,7 +48,7 @@ describe("describeToolFailure", () => {
   });
 
   it("keeps the reason of any other failure", () => {
-    expect(describeToolFailure("call_service", { data: { color: "red" } }, new Error("HA API error 400: extra keys"))).toBe(
+    expect(describeToolFailure("call_service", { data: { codec: "aac" } }, new Error("HA API error 400: extra keys"))).toBe(
       "HA API error 400: extra keys"
     );
     expect(describeToolFailure("call_service", { data: { code: "4711" } }, new Error("lock.door is not exposed"))).toBe(

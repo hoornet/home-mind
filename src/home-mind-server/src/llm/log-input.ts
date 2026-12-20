@@ -5,7 +5,7 @@
  */
 
 /** `code`, `user_code`, `usercode`, `alarm_code`, `pin`, `door_pin`, `password`, but not `shopping`. */
-const SECRET_FIELD = /code|passw|(^|[^a-z])pin([^a-z]|$)/i;
+const SECRET_FIELD = /code(?!c)|passw|(^|[^a-z])pin([^a-z]|$)/i;
 const HIDDEN = "(not logged)";
 
 export function describeToolInput(toolName: string, input: unknown): string {

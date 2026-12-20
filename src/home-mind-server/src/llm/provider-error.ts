@@ -57,11 +57,15 @@ export function loggableError(error: unknown): unknown {
   return `${kindOf(error, isPlainName) || error.constructor.name}: ${clean(reasonOf(error))}${id ? ` (request ${id})` : ""}`;
 }
 
-/** An error in the middle of a stream has no status of its own; some providers put it in `code`. */
+/** An error in the middle of a stream has no status of its own; some providers put it in the error itself. */
 export function providerStatus(error: unknown): number | undefined {
-  const { status, code } = (error ?? {}) as { status?: unknown; code?: unknown };
-  if (typeof status === "number" || !isProviderError(error)) return status as number | undefined;
-  return (typeof code === "number" && code >= 400 && code < 600 ? code : undefined);
+  const own = (error as { status?: unknown } | null | undefined)?.status;
+  if (typeof own === "number" || !isProviderError(error)) return own as number | undefined;
+  const body = error.error as Body | undefined;
+  const code = "code" in error ? (error.code as unknown) : undefined;
+  return [code, body?.status, body?.code, body?.error?.status, body?.error?.code]
+    .map(Number)
+    .find((status) => Number.isInteger(status) && status >= 400 && status < 600);
 }
 
 /** What to look at first, from the status alone: the provider's own words stay in the log. */
@@ -127,33 +131,41 @@ function requestIdOf(error: ProviderError): string | undefined {
 
 function reasonOf(error: ProviderError): string {
   const body = error.error as Body | undefined;
-  if (body === undefined) return [error.message, deepestCause(error)].filter(Boolean).join(" ");
-  const own =
-    text(body) ??
-    text(body?.error?.message) ??
-    text(body?.error) ??
-    text(body?.message) ??
-    text(body?.detail) ??
-    (error.message || "no message");
+  if (body === undefined) return [plainMessage(error), deepestCause(error)].filter(Boolean).join(" ");
+  // Never the SDK's own message here: without a reason it knows, it holds the whole answer.
+  const own = reasonIn(body) ?? "no message";
   // A gateway's own message can be empty of meaning; the cause is in what it passes on.
-  const passedOn = passedOnMessage(body?.metadata?.raw);
+  const passedOn = passedOnReason(body?.metadata?.raw);
   return passedOn ? `${own} ${passedOn}` : own;
 }
 
+/** An answer that is no JSON object, in the SDK's words: without data, and without the details Anthropic's SDK adds. */
+function plainMessage(error: ProviderError): string {
+  const message = error.message.replace(/ \(request_id: .*$/s, "");
+  return /[{[]/.test(message) ? "no message" : message;
+}
+
 interface Body {
+  status?: unknown;
+  code?: unknown;
   message?: unknown;
   detail?: unknown;
-  error?: { message?: unknown };
+  error?: { message?: unknown; status?: unknown; code?: unknown };
   metadata?: { raw?: unknown };
 }
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
 
-function passedOnMessage(raw: unknown): string | undefined {
+/** The reason, from the places providers put it. */
+function reasonIn(body: Body | null): string | undefined {
+  const detail = Array.isArray(body?.detail) ? (body.detail[0] as { msg?: unknown } | null)?.msg : body?.detail;
+  return text(body) ?? text(body?.error?.message) ?? text(body?.message) ?? text(body?.error) ?? text(detail);
+}
+
+function passedOnReason(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
   try {
-    const answer = JSON.parse(raw) as Body | null;
-    return text(answer?.error?.message) ?? text(answer?.message);
+    return reasonIn(JSON.parse(raw) as Body | null);
   } catch {
     return undefined;
   }
@@ -163,6 +175,7 @@ function passedOnMessage(raw: unknown): string | undefined {
 function deepestCause(error: Error): string | undefined {
   let cause: unknown = error.cause;
   while (cause instanceof Error && cause.cause instanceof Error) cause = cause.cause;
+  if (cause instanceof SyntaxError) return NOT_JSON;
   return cause instanceof Error ? cause.message : undefined;
 }
 
