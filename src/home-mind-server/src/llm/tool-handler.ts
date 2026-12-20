@@ -61,17 +61,18 @@ function noteForgetTargets(ctx: ToolContext | undefined, ...contents: string[]):
  * request has in fact already been carried out, so say so.
  */
 function alreadyGoneResult(
-  ctx: ToolContext | undefined,
+  ctx: ToolContext,
+  userId: string,
   query: string,
   facts: Fact[]
 ): Record<string, unknown> | null {
-  const conversationId = ctx?.conversationId;
+  const conversationId = ctx.conversationId;
   if (!conversationId) return null;
   const present = new Set(facts.map((f) => normalizeFactContent(f.content)));
-  for (const identity of pendingIdentities(conversationId)) {
+  for (const identity of pendingIdentities(conversationId, userId)) {
     if (present.has(identity)) continue; // still there → ordinary confirm flow
     if (contentSimilarity(query, identity) < MATCH_THRESHOLD) continue; // unrelated pending forget
-    clearIdentity(conversationId, identity);
+    clearIdentity(conversationId, userId, identity);
     noteForgetTargets(ctx, identity);
     return {
       already_gone: true,
@@ -168,7 +169,7 @@ export async function handleToolCall(
 
         // Was the memory we already previewed removed in the meantime? Then
         // this call is the user confirming something that has already happened.
-        const gone = alreadyGoneResult(ctx, query, facts);
+        const gone = alreadyGoneResult(ctx, ctx.userId, query, facts);
         if (gone) {
           result = gone;
           break;
@@ -217,8 +218,8 @@ export async function handleToolCall(
           break;
         }
 
-        if (!isConfirmed(conversationId, group.normalized, turnId)) {
-          recordPreview(conversationId, group.normalized, turnId);
+        if (!isConfirmed(conversationId, ctx.userId, group.normalized, turnId)) {
+          recordPreview(conversationId, ctx.userId, group.normalized, turnId);
           result = {
             confirmation_required: true,
             memory_to_forget: group.content,
@@ -236,7 +237,7 @@ export async function handleToolCall(
         if (failures > 0) {
           // Re-arm with the CURRENT turnId so "try again" next turn commits
           // straight away instead of restarting the confirmation.
-          recordPreview(conversationId, group.normalized, turnId);
+          recordPreview(conversationId, ctx.userId, group.normalized, turnId);
           result = {
             error:
               "The memory service could not delete that right now. Tell the user it didn't work and to ask again in a moment — a repeat request will delete it without another confirmation.",
