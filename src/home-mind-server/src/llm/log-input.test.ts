@@ -80,9 +80,10 @@ describe("describeToolInput", () => {
       { domain: "notify", service: "phone", data: { vratnaKoda: 4711 } },
       { domain: "notify", service: "phone", data: { geslo: "x4711" } },
       { domain: "notify", service: "phone", data: { seznam_kod: "4711" } },
+      { domain: "input_number", service: "set_value", entity_id: "input_number.kodi_vrat", data: { value: 4711 } },
       { domain: "input_number", service: "set_value", entity_id: "input_number.seznam_pinov", data: { value: 4711 } },
-      ...["Koda je 4711", "4711 je nova koda", "Nastavi kodo za vrata na 4711", "Šifra alarma: 4711", "S\u030Cifra je 4711", "geslo=x4711", "PIN-a 4711 ne povej", "Brez pina 4711 ne gre", "K pinu 4711", "S pinom 4711", "Vnesi enega od pinov 4711", "Pini so 4711 in 4712",
-        "Pri kodi 4711 pritisni OK", "4711 in 1234 sta kodi.", "Obe kodi sta 4711 in 1234", "Ena izmed kod je 4711", "Med kodama 4711 in 3311", "Med gesloma x4711 in y",
+      ...["Koda je 4711", "4711 je nova koda", "Nastavi kodo za vrata na 4711", "Šifra alarma: 4711", "S\u030Cifra je 4711", "geslo=x4711", "PIN-a 4711 ne povej", "Brez pina 4711 ne gre", "K pinu 4711", "S pinom 4711", "Vnesi enega od pinov 4711", "Pini so 4711 in 4712", "Vnesi pine 4711 in 4712", "(kodi 4711)",
+        "Pri kodi 4711 pritisni OK", "4711 in 1234 sta kodi.", "kodi sta 4711 in 1234", "Obe kodi sta 4711 in 1234", "Ena izmed kod je 4711", "Med kodama 4711 in 3311", "Med gesloma x4711 in y",
         "Koda za odklepanje vhodnih vrat na dvorišču je 4711", "Nastavi input_number.koda_vrata na 4711", "code\u0301: 4711", '[{"geslo" "x4711"}']
         .map((message) => ({ domain: "notify", service: "phone", data: { message } })),
     ]) {

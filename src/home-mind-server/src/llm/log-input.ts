@@ -21,9 +21,9 @@ const english = (text: string): string =>
   text
     .normalize("NFC")
     .replace(/(?<![sš])kod(a|e|o|ah|am|ama|ami)?(?!\p{L})/giu, "code")
-    .replace(/(?<=\s)kodi(?!\.?\p{L})/gu, "code")
+    .replace(/(?<!\p{L}|media_player\.)kodi(?!\.?\p{L})/gu, "code")
     .replace(/(gesl(o|a|u|i|om|oma|ih|em)|gesel|[sš]ifr(a|e|o|i|ah|am|ama|ami)|[sš]ifer)(?!\p{L})/giu, "password")
-    .replace(/(?<!\p{L})pin(a|u|i|om|oma|ov|ih)(?!\p{L})/giu, "pin");
+    .replace(/(?<!\p{L})pin(a|e|u|i|om|oma|ov|ih)(?!\p{L})/giu, "pin");
 const matches = (pattern: RegExp, text: string): boolean =>
   [text, words(text)].some((form) => pattern.test(form) || pattern.test(english(form)));
 
