@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.8
+
+- **A yes to forgetting counts only for the user who was asked**, also when several Home Assistant users share a conversation.
+- **The log holds less of what you say.** The code sent along when a lock or an alarm is operated, what you ask the assistant to forget, and the text of memories are left out. If you have posted a log from an earlier version somewhere public, check it for codes.
+- **An error from your AI provider is now a short line in the log** with the reason and, where there is one, the status, instead of the provider's whole answer.
+- **The cleanup leaves remembered facts alone.** It used to check stored facts again and could remove some. The option is now called "Conversation cleanup interval" and only sets how often conversations with no new message for a day are removed. Its value stays as you set it. Server 0.22.8.
+
 ## 0.22.7
 
 - **Claude Haiku 5.5 is the new default model** if you use an Anthropic key and haven't chosen a model yourself. It stores what you ask it to remember more reliably, answers about as fast, and costs a tenth as much per token for requests up to 100,000 tokens. To stay on the old one, set the model to `claude-haiku-4-5-20251001`.
