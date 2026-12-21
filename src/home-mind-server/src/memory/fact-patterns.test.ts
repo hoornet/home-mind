@@ -149,6 +149,8 @@ describe("codes and passwords", () => {
       "Enter the living room through the hallway",
       "User types 120 words per minute",
       "User likes to enter 220 degrees for baking bread",
+      "User works as a code reviewer",
+      "The ESP32 uses GPIO4 as the relay pin",
     ]) {
       expect(matchesGarbagePattern(content, 0.9), content).toBeNull();
     }

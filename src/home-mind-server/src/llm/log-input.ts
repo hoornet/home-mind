@@ -55,7 +55,7 @@ const CODE_DIGITS = /(?<![a-z])code\W+(\w+\W+){0,4}?(is|are|was|je|:|=)\s*(\d[ -
 /** Something being opened or switched off. */
 const OPENING = /\b(open\w*|unlock\w*|disarm\w*|arm(s|ed|ing)?|odpr\w*|odklen\w*)\b/i;
 /** The value first: "uses blue-elephant as the Wi-Fi password", "set 4711 as the alarm code". */
-const VALUE_FIRST = /\bas\s+(the\s+|a\s+|an\s+|my\s+|our\s+)?([\w-]+\s+){0,2}?(password|passcode|passphrase|pin|code)\b/i;
+const VALUE_FIRST = /\bas\s+(the\s+|a\s+|an\s+|my\s+|our\s+)?([\w-]+\s+){0,2}?(password|passcode|passphrase|pin|code)\b(?!\s+[a-z])/i;
 /**
  * Digits to key in, with no word for a code: "to open the gate you punch in 2580".
  * Only next to something being opened, so "types 120 words per minute" is kept.
@@ -74,7 +74,7 @@ export function givesSecret(text: string): boolean {
       (f) =>
         CODE_DIGITS.test(f) ||
         (KEYED_DIGITS.test(f) && (OPENING.test(f) || new RegExp(GUARD, "i").test(f))) ||
-        (VALUE_FIRST.test(f) && (PASSWORD.test(f) || GUARDED_CODE.test(f) || PIN_GIVEN.test(f) || /pin|code/i.test(f))) ||
+        (VALUE_FIRST.test(f) && (PASSWORD.test(f) || GUARDED_CODE.test(f))) ||
         ((PASSWORD.test(f) || GUARDED_CODE.test(f) || PIN_GIVEN.test(f)) &&
           (NAMED_VALUE.test(f) || GIVEN.test(f)))
     )
