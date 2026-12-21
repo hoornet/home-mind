@@ -44,6 +44,24 @@ describe("forAssistant", () => {
     ).toEqual({ changed_states: [{ attributes: {} }], service_response: { "media_player.x": { title: "Song" } } });
   });
 
+  it("takes out logins written into addresses, and places written as values", () => {
+    expect(
+      forAssistant({
+        attributes: {
+          stream: "rtsp://admin:pw@10.0.0.9:554/stream1",
+          still: "http://10.0.0.9/snap.jpg?user=admin&password=pw",
+          signed: "https://example.com/x?sig=abc",
+          origin: "46.0512,14.5051",
+          location: "46.05,14.50",
+          gps: [46.05, 14.5],
+          friendly_name: "Garden",
+          stream_path: "rtsp://10.0.0.9:554/stream1",
+          version: "21.2",
+        },
+      })
+    ).toEqual({ attributes: { friendly_name: "Garden", stream_path: "rtsp://10.0.0.9:554/stream1", version: "21.2" } });
+  });
+
   it("keeps entity ids, counts and flags whose names only sound secret", () => {
     const answer = {
       "calendar.secretary": { events: [{ summary: "Dentist" }] },

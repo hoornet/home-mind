@@ -108,6 +108,10 @@ describe("codes and passwords", () => {
       "The front door code was changed to 2580",
       "The gate code = 9090",
       "The PIN for my phone is 1234",
+      "The code for the garden shed is 1234",
+      "User uses blue-elephant as the Wi-Fi password",
+      "Set 4711 as the alarm code",
+      "To open the side gate you punch in 2580",
     ]) {
       expect(matchesGarbagePattern(content, 0.9), content).toBe("a code or password");
     }
@@ -136,6 +140,11 @@ describe("codes and passwords", () => {
       "The relay pin is 12",
       "Pin za rele je 12",
       "The password manager is Bitwarden",
+      "User prefers changing the door code every 180 days",
+      "User changes the Wi-Fi password every 180 days",
+      "User uses Bitwarden as the password manager",
+      "The router serves as the Wi-Fi access point",
+      "Enter the living room through the hallway",
     ]) {
       expect(matchesGarbagePattern(content, 0.9), content).toBeNull();
     }

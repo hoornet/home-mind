@@ -17,9 +17,12 @@ const SECRET_KEY = /token|auth_?sig|api_?key|passw|secret/i;
 /** An entity id used as a key, as in a service answer: `calendar.secretary` is a calendar, not a secret. */
 const ENTITY_KEY = /^[a-z0-9_]+\.[a-z0-9_]+$/;
 /** Where something or someone is. */
-const LOCATION_KEY = /^(latitude|longitude|gps_accuracy|altitude)$/i;
-/** An address that carries its own credential, such as `...?token=...`. */
-const SECRET_VALUE = /[?&#](token|authsig|access_token|api_?key)=/i;
+const LOCATION_KEY = /^(latitude|longitude|gps_accuracy|altitude|gps|coordinates)$/i;
+/** A place written as a value, "46.0512,14.5051", as travel-time sensors keep their origin. */
+const COORDINATES = /^\s*-?\d{1,3}\.\d{2,}\s*,\s*-?\d{1,3}\.\d{2,}\s*$/;
+/** An address that carries its own credential: a login before the host, or a token, key, signature or password after it. */
+const SECRET_VALUE =
+  /:\/\/[^/\s@]+:[^/\s@]*@|[?&#;](token|access_token|auth|authsig|sig|signature|key|api_?key|apikey|pass|passwd|password|pwd|secret)=/i;
 
 /** A copy of `value` without credentials or coordinates, at any depth. */
 export function forAssistant<T>(value: T): T {
@@ -28,7 +31,7 @@ export function forAssistant<T>(value: T): T {
 
 function strip(value: unknown, depth: number): unknown {
   if (depth > 20) return undefined;
-  if (typeof value === "string") return SECRET_VALUE.test(value) ? undefined : value;
+  if (typeof value === "string") return SECRET_VALUE.test(value) || COORDINATES.test(value) ? undefined : value;
   if (Array.isArray(value)) return value.map((item) => strip(item, depth + 1)).filter((item) => item !== undefined);
   if (value === null || typeof value !== "object") return value;
   const kept: Record<string, unknown> = {};

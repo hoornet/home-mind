@@ -48,6 +48,15 @@ const PIN_GIVEN = /(?<![a-z])pin(\s*[:=]\s*\d{3}|\W+(\w+\W+){0,3}?(is|are|was|je
 const OPENS_NOTHING =
   /\b(error|fault|status|qr|bar|postal|post|zip|area|country|dress|colou?r|product|model|serial|region|battery)[\s-]+code\b|\bcode[\s-]+napak\w*|\bpassw\w*[\s-]+(manager|vault|app|policy|reset)\b/gi;
 
+/** A value right after the name of a code: "code 4711", "PIN: 1234", "geslo = x", but not "the door code every 180 days". */
+const NAMED_VALUE = /(code|pin|passw\w*)\W{1,3}(\d[ -]?){3}|[:=]/i;
+/** A code of any kind given as digits: "the code for the shed is 1234". Error and postal codes are taken out first. */
+const CODE_DIGITS = /(?<![a-z])code\W+(\w+\W+){0,4}?(is|are|was|je|:|=)\s*(\d[ -]?){3}/i;
+/** The value first: "uses blue-elephant as the Wi-Fi password", "set 4711 as the alarm code". */
+const VALUE_FIRST = /\bas\s+(the\s+|a\s+|an\s+|my\s+|our\s+)?([\w-]+\s+){0,2}?(password|passcode|passphrase|pin|code)\b/i;
+/** Digits to key in, with no word for a code: "to open the gate you punch in 2580". */
+const KEYED_DIGITS = /\b(punch|enter|type|key|dial|tap)(s|es|ed|ing)?\s+(in\s+)?(\w+\s+){0,2}?(\d[ -]?){3}/i;
+
 /**
  * A sentence that gives a code, PIN or password: "the alarm code is 4711",
  * "Wifi geslo je hruska", "PIN: 1234". One that only mentions one ("the gate has a
@@ -58,8 +67,11 @@ export function givesSecret(text: string): boolean {
   return [text, words(text)].some((form) =>
     [form, english(form)].map((f) => f.replace(OPENS_NOTHING, " ")).some(
       (f) =>
-        (PASSWORD.test(f) || GUARDED_CODE.test(f) || PIN_GIVEN.test(f)) &&
-        (VALUE.test(f) || GIVEN.test(f))
+        CODE_DIGITS.test(f) ||
+        KEYED_DIGITS.test(f) ||
+        (VALUE_FIRST.test(f) && (PASSWORD.test(f) || GUARDED_CODE.test(f) || PIN_GIVEN.test(f) || /pin|code/i.test(f))) ||
+        ((PASSWORD.test(f) || GUARDED_CODE.test(f) || PIN_GIVEN.test(f)) &&
+          (NAMED_VALUE.test(f) || GIVEN.test(f)))
     )
   );
 }

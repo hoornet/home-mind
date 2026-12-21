@@ -100,9 +100,11 @@ Shodh Memory listens on loopback inside the container only and is not exposed.
 
 Anyone who can talk to Home Mind can hear what it remembers, at a voice
 satellite as much as in the app, and can teach it something new or ask it to
-forget something. That is why it never saves door, alarm or Wi-Fi codes, PINs or
-passwords to its memory, also when you ask it to; error codes are remembered as usual. If you told an earlier version one, ask Home Mind what it
-remembers and have it forget it.
+forget something. That is why it doesn't save door, alarm or Wi-Fi codes, PINs or
+passwords to its memory, also when you ask it to; error codes are remembered as
+usual. It recognises them by how they are said, so if one ever slips through, or
+you told an earlier version one, ask Home Mind what it remembers and have it
+forget it.
 
 ## Migrating from Docker Compose
 
