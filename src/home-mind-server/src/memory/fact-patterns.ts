@@ -3,6 +3,8 @@
  * Used before a fact is learned from a conversation (tool-handler.ts), never on a stored one.
  */
 
+import { givesSecret } from "../llm/log-input.js";
+
 // Patterns that indicate transient state — these should not be stored as long-term facts
 export const TRANSIENT_PATTERNS =
   /\b(currently|right now|at the moment|is showing|was just|is displaying|just turned|just set|is now)\b/i;
@@ -46,9 +48,15 @@ export const MEMORY_META_PATTERNS = new RegExp(
 
 /**
  * Check if a fact's content matches any garbage pattern.
+ * A code or password is never kept: whoever can talk to the assistant can have
+ * the memory read back, signed in or not.
  * Returns the reason string if it's garbage, or null if it's clean.
  */
 export function matchesGarbagePattern(content: string, confidence?: number): string | null {
+  if (givesSecret(content)) {
+    return "a code or password";
+  }
+
   if (content.length < 10) {
     return "too short (<10 chars)";
   }

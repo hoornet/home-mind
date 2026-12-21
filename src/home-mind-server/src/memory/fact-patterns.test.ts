@@ -94,3 +94,50 @@ describe("filterFacts", () => {
     expect(skipped[0].reason).toMatch(/meta-fact/);
   });
 });
+
+describe("codes and passwords", () => {
+  it("never keeps one", () => {
+    for (const content of [
+      "The alarm code is 4711",
+      "User's garage door PIN is 1234",
+      "Wifi password is hruska",
+      "The Wi-Fi password: blue-elephant",
+      "Koda za vrata je 4711",
+      "Geslo za wifi je hruska",
+      "Šifra alarma je 1 2 3 4",
+      "The front door code was changed to 2580",
+      "The gate code = 9090",
+      "The PIN for my phone is 1234",
+    ]) {
+      expect(matchesGarbagePattern(content, 0.9), content).toBe("a code or password");
+    }
+  });
+
+  it("keeps a fact that only mentions one", () => {
+    for (const content of [
+      "The garage gate has a keypad code",
+      "The alarm code changes every month",
+      "Uporabnik ima rad Škodo Octavio",
+      "Kodi runs on the living room TV",
+      "User prefers 21 degrees in the bedroom",
+      "The dog is called Pina",
+      "Error code E4 is normal for the heat pump",
+      "Koda napake E4 je normalna",
+      "User's postal code is 1000",
+      "The area code is 01",
+      "The QR code is on the router",
+      "Pin 4 on the ESP32 is the relay",
+      "The PIN of the ESP board is GPIO4",
+      "The garage door error code is E4",
+      "Koda napake za vrata je E4",
+      "Koda napake alarma je 100",
+      "The Wi-Fi QR code is on the fridge",
+      "The postal code for the garage is 1000",
+      "The relay pin is 12",
+      "Pin za rele je 12",
+      "The password manager is Bitwarden",
+    ]) {
+      expect(matchesGarbagePattern(content, 0.9), content).toBeNull();
+    }
+  });
+});

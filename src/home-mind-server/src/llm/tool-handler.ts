@@ -4,6 +4,7 @@ import { describeToolFailure, describeToolInput } from "./log-input.js";
 import type { IMemoryStore } from "../memory/interface.js";
 import type { IFactExtractor } from "./interface.js";
 import type { ExtractedFact } from "../memory/types.js";
+import { forAssistant } from "../ha/assistant-view.js";
 import { filterFacts } from "../memory/fact-patterns.js";
 import type { Fact } from "../memory/types.js";
 import {
@@ -111,24 +112,27 @@ export async function handleToolCall(
     let result: unknown;
 
     switch (toolName) {
+      // forAssistant: no credentials or coordinates, see ha/assistant-view.ts.
       case "get_state":
-        result = await ha.getState(input.entity_id as string);
+        result = forAssistant(await ha.getState(input.entity_id as string));
         break;
 
       case "get_entities":
-        result = await ha.getEntities(input.domain as string | undefined);
+        result = forAssistant(await ha.getEntities(input.domain as string | undefined));
         break;
 
       case "search_entities":
-        result = await ha.searchEntities(input.query as string);
+        result = forAssistant(await ha.searchEntities(input.query as string));
         break;
 
       case "call_service":
-        result = await ha.callServiceAsAssistant(
-          input.domain as string,
-          input.service as string,
-          input.entity_id as string | undefined,
-          input.data as Record<string, unknown> | undefined
+        result = forAssistant(
+          await ha.callServiceAsAssistant(
+            input.domain as string,
+            input.service as string,
+            input.entity_id as string | undefined,
+            input.data as Record<string, unknown> | undefined
+          )
         );
         break;
 

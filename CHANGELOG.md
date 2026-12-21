@@ -2,6 +2,16 @@
 
 All notable changes to Home Mind are documented here.
 
+## [0.22.11] - 2026-12-21
+
+### Changed (ha/, llm/, memory/)
+- **The assistant no longer saves door, alarm or Wi-Fi codes, PINs or passwords to its memory**, even when asked to, because anyone who can talk to it can hear what it remembers. Error codes and other codes that open nothing are remembered as before. If you told an earlier version a code, PIN or password, ask what it remembers and have it forget it.
+- **Notifications from the assistant are plain**: a title and a message, with display options such as priority, a tag or a sound, but no links to tap, buttons, pictures or files.
+- **When the assistant looks at your devices, it no longer sees access tokens or GPS coordinates**.
+- When the assistant turns something on, it only hears back about devices you have exposed, as long as `TOOLS_FROM_EXPOSED` is on (the default).
+
+No configuration change.
+
 ## [0.22.10] - 2026-12-20
 
 ### Changed (llm/)
