@@ -366,6 +366,34 @@ describe("HomeAssistantClient and the Assist exposure list", () => {
     expect(calls.some((u) => u.includes("/api/services/light/turn_on"))).toBe(true);
   });
 
+  it("shows only exposed entities among the states a call changed", async () => {
+    const client = new HomeAssistantClient(baseConfig, exposing("light.kitchen_table"));
+    const changed = [
+      { entity_id: "light.kitchen_table", state: "on", attributes: {} },
+      { entity_id: "switch.hidden", state: "on", attributes: {} },
+    ];
+    const plain = global.fetch;
+    global.fetch = vi.fn(async (input: unknown, init?: RequestInit) =>
+      init?.method === "POST" && String(input).includes("/api/services/light/turn_on")
+        ? new Response(JSON.stringify(changed), { status: 200, headers: { "Content-Type": "application/json" } })
+        : plain(input as string, init)
+    ) as unknown as typeof fetch;
+    const result = await client.callServiceAsAssistant("light", "turn_on", "light.kitchen_table");
+    expect((result as { entity_id: string }[]).map((s) => s.entity_id)).toEqual(["light.kitchen_table"]);
+    global.fetch = vi.fn(async (input: unknown, init?: RequestInit) =>
+      init?.method === "POST" && String(input).includes("/api/services/light/turn_on")
+        ? new Response(JSON.stringify({ changed_states: changed, service_response: { ok: true } }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        : plain(input as string, init)
+    ) as unknown as typeof fetch;
+    expect(await client.callServiceAsAssistant("light", "turn_on", "light.kitchen_table")).toEqual({
+      changed_states: [changed[0]],
+      service_response: { ok: true },
+    });
+  });
+
   it("without an exposure list the client behaves exactly as before", async () => {
     const client = new HomeAssistantClient(baseConfig);
     expect((await client.searchEntities("kitchen")).map((s) => s.entity_id)).toEqual(
@@ -569,6 +597,22 @@ describe("HomeAssistantClient and the Assist exposure list", () => {
         client.callServiceAsAssistant("notify", "mobile_app_phone", undefined, { message: "request_location_update" })
       ).rejects.toThrow(/command to the phone/);
       expect(calls.some((u) => u.includes("/api/services/"))).toBe(false);
+    });
+
+    it("sends notifications without buttons, links or pictures", async () => {
+      const client = new HomeAssistantClient(baseConfig, exposing("light.kitchen_table"));
+      await expect(
+        client.callServiceAsAssistant("notify", "mobile_app_phone", undefined, {
+          message: "Lights on",
+          data: { actions: [{ action: "OPEN", title: "Open" }] },
+        })
+      ).rejects.toThrow(/"actions" in a notification's "data" is not available/);
+      expect(calls.some((u) => u.includes("/api/services/"))).toBe(false);
+      await client.callServiceAsAssistant("notify", "mobile_app_phone", undefined, {
+        message: "Lights on",
+        data: { tag: "lights", group: "home" },
+      });
+      expect(posted("notify/mobile_app_phone")).toBe(true);
     });
 
     it("plays only from allowed sources", async () => {

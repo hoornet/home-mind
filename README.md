@@ -61,6 +61,8 @@ AI: The NOx sensor shows 98 ppm, which is within normal parameters for your home
 - User preferences and patterns
 - Corrections and clarifications
 
+Anyone who can talk to Home Mind can hear what it remembers, at a voice satellite as much as in the app, and can teach it something new or ask it to forget something. That is why it doesn't save door, alarm or Wi-Fi codes, PINs or passwords to its memory, also when you ask it to. It recognises them by how they are said, so if one ever slips through, ask it what it remembers and have it forget it. Error codes and other codes that open nothing are remembered as usual.
+
 ### Changed Your Mind?
 
 Ask it to forget, and it confirms before deleting:

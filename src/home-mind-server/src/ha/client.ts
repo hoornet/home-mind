@@ -497,7 +497,15 @@ export class HomeAssistantClient {
         await this.requireExposed(...[...mentioned].filter((id) => existing.has(id)));
       }
     }
-    return this.callService(domain, service, entityId, data);
+    const result = await this.callService(domain, service, entityId, data);
+    if (!this.exposure) return result;
+    // Home Assistant answers with every state that changed while the call ran,
+    // whatever changed it, so the answer may show entities nobody exposed.
+    if (Array.isArray(result)) return this.exposure.filter(result);
+    if (Array.isArray(result?.changed_states)) {
+      return { ...result, changed_states: await this.exposure.filter(result.changed_states) };
+    }
+    return result;
   }
 
   /**

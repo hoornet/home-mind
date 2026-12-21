@@ -244,12 +244,92 @@ function literalText(message: string): string {
   return message.replace(/\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|\{#[\s\S]*?#\}/g, "");
 }
 
+/** The fields of a notification call the assistant may fill. `target` is checked on its own. */
+const NOTIFY_FIELDS: ReadonlySet<string> = new Set(["message", "title", "data", "target", "entity_id"]);
+
+/**
+ * What may go under a notification's `data`: how it is shown, and nothing it
+ * opens, fetches or attaches. Whoever talks to the assistant should not choose
+ * where a tap leads or what gets fetched. An allowlist, as everywhere else
+ * here: notify platforms add keys of their own.
+ */
+const NOTIFY_DATA_KEYS: ReadonlySet<string> = new Set([
+  "tag",
+  "group",
+  "priority",
+  "ttl",
+  "importance",
+  "channel",
+  "color",
+  "sticky",
+  "persistent",
+  "subtitle",
+  "notification_icon",
+  "timeout",
+  "alert_once",
+  "visibility",
+  "car_ui",
+  "chronometer",
+  "when",
+  "ledColor",
+  "vibrationPattern",
+  "subject",
+  "sound",
+  "parse_mode",
+  "disable_notification",
+  "push",
+]);
+
+/** iOS keeps its display options in `push`; these, as plain values. */
+const NOTIFY_PUSH_KEYS: ReadonlySet<string> = new Set(["sound", "badge", "interruption-level"]);
+
+/** A number, a yes or no, or text that is no web address and no template. */
+const plainValue = (value: unknown): boolean =>
+  typeof value === "number" ||
+  typeof value === "boolean" ||
+  (typeof value === "string" && !/:\/\/|\{[{%#]/.test(value));
+
+/** Why the extra fields of a notification are not available, or null. */
+function notifyFieldsRefusal(payload: Record<string, unknown>): string | null {
+  const allowed = [...NOTIFY_DATA_KEYS].join(", ");
+  const unknown = Object.keys(payload).filter((key) => !NOTIFY_FIELDS.has(key));
+  if (unknown.length > 0) {
+    return (
+      `A notification may only have a "message" and a "title", with display options under "data" ` +
+      `(${allowed}). Leave out ${unknown.map((key) => `"${key}"`).join(", ")}.`
+    );
+  }
+  const data = payload.data;
+  if (data === undefined || data === null) return null;
+  if (typeof data !== "object" || Array.isArray(data)) {
+    return `A notification's "data" must be written out as fields: ${allowed}.`;
+  }
+  for (const [key, value] of Object.entries(data)) {
+    if (key === "target") continue;
+    const plain =
+      key === "push"
+        ? !!value &&
+          typeof value === "object" &&
+          !Array.isArray(value) &&
+          Object.entries(value).every(([k, v]) => NOTIFY_PUSH_KEYS.has(k) && plainValue(v))
+        : plainValue(value);
+    if (!NOTIFY_DATA_KEYS.has(key) || !plain) {
+      return (
+        `"${key}" in a notification's "data" is not available to you: links, actions, images and ` +
+        `attachments can't be sent. Display options that can: ${allowed}, as plain values.`
+      );
+    }
+  }
+  return null;
+}
+
 /**
  * Why a notification may not be sent as given, or `null`. The assistant may
  * send a message to the recipients the user configured, but not pick its own
  * (`target` on the per-service notify calls, which on email or messaging
  * services reaches anyone), and not send the companion app's phone commands,
- * written out or assembled by a template.
+ * written out or assembled by a template, and nothing beyond a message, a title
+ * and display options (`notifyFieldsRefusal`).
  *
  * @param target A `target` given beside the payload, as an automation step has.
  */
@@ -267,6 +347,8 @@ export function notifyRefusal(
       `recipients the user set up for that notify service.`
     );
   }
+  const fields = notifyFieldsRefusal(payload);
+  if (fields) return fields;
   const message = payload.message;
   if (typeof message === "string") {
     if (/\{%/.test(message)) {

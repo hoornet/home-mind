@@ -27,6 +27,60 @@ const english = (text: string): string =>
 const matches = (pattern: RegExp, text: string): boolean =>
   [text, words(text)].some((form) => pattern.test(form) || pattern.test(english(form)));
 
+/** After the name of a code: what gives it, "is 4711", "je hruska", "= x". */
+const GIVEN = /(code|passw\w*|passcode|passphrase|pin)\W+(\w+\W+){0,3}?(is|are|was|je|so|bo)\s+\S/i;
+/** What a code opens. Error, postal, area and QR codes open nothing, and are worth remembering. */
+const GUARD = String.raw`(?<![a-z])(alarm|door|lock|gate|garage|safe|keypad|entry|access|security|wi-?fi|wlan|network|unlock|disarm|vrat|klju[cč]avnic|gara[zž]|sef|vhod|dostop|varnost|omre[zž]j)\w*`;
+const CODE_WORD = String.raw`(code|(?<![a-z])pin(?![a-z]))`;
+/** A code or PIN within a few words of what it opens: "front door code", "koda za vrata". */
+const GUARDED_CODE = new RegExp(
+  `${GUARD}\\W+(\\w+\\W+){0,3}?${CODE_WORD}|${CODE_WORD}\\W+(\\w+\\W+){0,3}?${GUARD}`,
+  "i"
+);
+const PASSWORD = /passw|passcode|passphrase/i;
+/** A PIN given outright, whatever it opens: "PIN: 1234", "the PIN for my phone is 1234", but not "the relay pin is 12". */
+const PIN_GIVEN = /(?<![a-z])pin(\s*[:=]\s*\d{3}|\W+(\w+\W+){0,3}?(is|are|was|je)\s+\d{3})/i;
+/**
+ * Codes and words that open nothing: an error code, a QR or postal code, a
+ * password manager. Taken out before the check, so "the garage door error code
+ * is E4" and "koda napake alarma je 100" are remembered.
+ */
+const OPENS_NOTHING =
+  /\b(error|fault|status|qr|bar|postal|post|zip|area|country|dress|colou?r|product|model|serial|region|battery)[\s-]+code\b|\bcode[\s-]+napak\w*|\bpassw\w*[\s-]+(manager|vault|app|policy|reset)\b/gi;
+
+/** A value right after the name of a code: "code 4711", "PIN: 1234", "geslo = x", but not "the door code every 180 days". */
+const NAMED_VALUE = /(code|pin|passw\w*|passcode|passphrase)\W{1,3}(\d[ -]?){3}|[:=]/i;
+/** A code of any kind given as digits: "the code for the shed is 1234". Error and postal codes are taken out first. */
+const CODE_DIGITS = /(?<![a-z])code\W+(\w+\W+){0,4}?(is|are|was|je|:|=)\s*(\d[ -]?){3}/i;
+/** Something being opened or switched off. */
+const OPENING = /\b(open\w*|unlock\w*|disarm\w*|arm(s|ed|ing)?|odpr\w*|odklen\w*)\b/i;
+/** The value first: "uses blue-elephant as the Wi-Fi password", "set 4711 as the alarm code". */
+const VALUE_FIRST = /\bas\s+(the\s+|a\s+|an\s+|my\s+|our\s+)?([\w-]+\s+){0,2}?(password|passcode|passphrase|pin|code)\b(?!\s+[a-z])/i;
+/**
+ * Digits to key in, with no word for a code: "to open the gate you punch in 2580".
+ * Only next to something being opened, so "types 120 words per minute" is kept.
+ */
+const KEYED_DIGITS = /\b(punch|enter|type|key|dial|tap)(s|es|ed|ing)?\s+(in\s+)?(\w+\s+){0,2}?(\d[ -]?){3}/i;
+
+/**
+ * A sentence that gives a code, PIN or password: "the alarm code is 4711",
+ * "Wifi geslo je hruska", "PIN: 1234". One that only mentions one ("the gate has a
+ * keypad code"), and codes that open nothing ("error code E4 is normal"), do not.
+ * Narrower than what the log hides: this decides what is never remembered.
+ */
+export function givesSecret(text: string): boolean {
+  return [text, words(text)].some((form) =>
+    [form, english(form)].map((f) => f.replace(OPENS_NOTHING, " ")).some(
+      (f) =>
+        CODE_DIGITS.test(f) ||
+        (KEYED_DIGITS.test(f) && (OPENING.test(f) || new RegExp(GUARD, "i").test(f))) ||
+        (VALUE_FIRST.test(f) && (PASSWORD.test(f) || GUARDED_CODE.test(f))) ||
+        ((PASSWORD.test(f) || GUARDED_CODE.test(f) || PIN_GIVEN.test(f)) &&
+          (NAMED_VALUE.test(f) || GIVEN.test(f)))
+    )
+  );
+}
+
 export function describeToolInput(toolName: string, input: unknown): string {
   if (toolName === "forget_memory") return HIDDEN;
   const shown = JSON.stringify(input, (_key, value: unknown) => unpacked(value)) ?? "null";

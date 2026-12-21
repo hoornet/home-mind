@@ -155,6 +155,42 @@ describe("notifyRefusal", () => {
     ).toMatch(/statements/);
   });
 
+  it("takes display options, and no links, buttons, pictures or files", () => {
+    expect(
+      notifyRefusal("mobile_app_phone", {
+        message: "Dinner is ready",
+        title: "Kitchen",
+        data: { tag: "dinner", priority: "high", ttl: 0, sticky: true, notification_icon: "mdi:food" },
+      })
+    ).toBeNull();
+    for (const data of [
+      { push: { sound: "default", "interruption-level": "time-sensitive" } },
+      { sound: "pushover", parse_mode: "html", disable_notification: true, subject: "Dinner" },
+      { subtitle: "/dev/sda is full" },
+    ]) {
+      expect(notifyRefusal("mobile_app_phone", { message: "hi", data }), JSON.stringify(data)).toBeNull();
+    }
+    for (const data of [
+      { url: "https://example.com" },
+      { clickAction: "https://example.com" },
+      { actions: [{ action: "URI", title: "Open", uri: "https://example.com" }] },
+      { image: "/local/garden.jpg" },
+      { photo: { url: "https://example.com/x.jpg" } },
+      { file: "/media/report.pdf" },
+      { attachment: { url: "https://example.com/a.png" } },
+      { push: { sound: { name: "default", critical: 1 } } },
+      { push: { category: "x" } },
+      { push: "default" },
+      { tag: "https://example.com" },
+      { channel: "{{ states('sensor.x') }}" },
+    ]) {
+      expect(notifyRefusal("mobile_app_phone", { message: "hi", data })).toMatch(/not available to you/);
+    }
+    expect(notifyRefusal("mobile_app_phone", { message: "hi", data: "url: x" })).toMatch(/written out as fields/);
+    expect(notifyRefusal("telegram", { message: "hi", photo: { url: "http://x" } })).toMatch(/Leave out "photo"/);
+    expect(notifyRefusal("send_message", { message: "hi", entity_id: "notify.kitchen" })).toBeNull();
+  });
+
   it("lets an ordinary message through, templated or not", () => {
     expect(notifyRefusal("mobile_app_phone", { message: "Dinner is ready", title: "Kitchen" })).toBeNull();
     expect(notifyRefusal("mobile_app_phone", { message: "TTS engine is fine" })).toBeNull();

@@ -150,3 +150,13 @@ describe("follow-up rule", () => {
     expect(text).toContain("Re-check only when the user asks or the state may have changed");
   });
 });
+
+describe("codes that open something", () => {
+  it("are never promised a place in memory, in text or in voice", () => {
+    for (const isVoice of [false, true]) {
+      const prompt = buildSystemPromptText([], isVoice);
+      expect(prompt).toMatch(/NEVER promise to remember a code that unlocks or disarms something/);
+      expect(prompt).toMatch(/Error codes and other codes that open nothing are remembered as usual/);
+    }
+  });
+});
