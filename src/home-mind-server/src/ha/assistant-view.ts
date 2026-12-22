@@ -21,9 +21,9 @@ const LOCATION_KEY = /^(altitude|gps|coordinates)$|(^|_)(latitude|longitude|lat|
 /** A place written as a value, "46.0512,14.5051", as travel-time sensors keep their origin. */
 const COORDINATES = /^\s*[[(]?\s*-?\d{1,3}\.\d{2,}\s*,\s*-?\d{1,3}\.\d{2,}\s*(,\s*-?\d+(\.\d+)?\s*)?[\])]?\s*$/;
 /** Names under which a place may be kept as a list. A colour is a pair of numbers too, so the name decides. */
-const PLACE_KEY = /(^|_)(locations?|coord|coords|coordinates?|gps|geo|geo_?(location|point|json))(_|$)|^(last_)?positions?$/;
-/** An attribute name in one spelling: `homeLatitude` as `home_latitude`. */
-const plainKey = (key: string): string => key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+const PLACE_KEY = /(^|_)(locations?\d*|coord|coords|coordinates?|gps|geo|geo_?(location|point|json))(_|$)|^(last_(known_)?)?positions?$/;
+/** An attribute name in one spelling: `homeLatitude` and `Home Latitude` as `home_latitude`. */
+const plainKey = (key: string): string => key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase().replace(/[^a-z0-9]+/g, "_");
 /** An address that carries its own credential: a login before the host, or a token, key, signature or password after it. */
 const SECRET_VALUE =
   /:\/\/[^/\s@]+:[^/\s@]*@|[?&#;](token|access_token|auth|authsig|sig|signature|key|api_?key|apikey|pass|passwd|password|pwd|secret)=/i;

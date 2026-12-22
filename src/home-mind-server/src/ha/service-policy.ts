@@ -251,7 +251,7 @@ const TEMPLATE = /\{[{%#]/;
  */
 const LINK_MARKUP = new RegExp(
   [
-    String.raw`<[a-z][\w:-]*[\s/][^<>]*=`,
+    String.raw`<[a-z][\w:-]*[\s/][^>]*=`,
     String.raw`\]\(`,
     // "[Recipe]: <address>", also in a quote or on the next line. A time or a
     // state after a bracket, "[Hall]: 21:30", is no address.
@@ -367,7 +367,7 @@ export function notifyRefusal(
   const fields = notifyFieldsRefusal(payload);
   if (fields) return fields;
   const texts = [payload.title, payload.message].filter((text) => typeof text === "string");
-  // Home Assistant stopped filling in templates here in 2025. Older versions
+  // Home Assistant stopped filling in templates here in 2024.10. Older versions
   // still do, after this check, with whatever the template reads.
   if (texts.some((text) => TEMPLATE.test(text))) {
     return (

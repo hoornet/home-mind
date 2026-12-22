@@ -193,6 +193,7 @@ describe("notifyRefusal", () => {
     for (const text of [
       '<a href="https://example.com">Recipe</a>',
       "<img src='/local/garden.jpg'>",
+      '<a title "<" href="https://example.com">Recipe</a>',
       '<span style="color: red">Hot</span>',
       "[Recipe](https://example.com)",
       "![Garden](/local/garden.jpg)",
