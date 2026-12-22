@@ -255,7 +255,7 @@ const LINK_MARKUP = new RegExp(
     String.raw`\]\(`,
     // "[Recipe]: <address>", also in a quote or on the next line. A time or a
     // state after a bracket, "[Hall]: 21:30", is no address.
-    String.raw`\]:[\s>]*<?(\/\S|[a-z][a-z0-9+.-]*:\/|(https?|mailto|tel|sms):|\S*(\\|&(#|\w+;)))`,
+    String.raw`\]:[\s>]*<?(\/\S|[a-z][a-z0-9+.-]*:\/|(https?|mailto|tel|sms|geo|intent|file|data|javascript|vbscript):|\S*(\\|&(#|\w+;)))`,
     String.raw`<![^<>]*\||<[a-z/][^<>|\s]*\|`,
   ].join("|"),
   "i"
