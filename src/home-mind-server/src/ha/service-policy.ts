@@ -244,6 +244,24 @@ function literalText(message: string): string {
   return message.replace(/\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|\{#[\s\S]*?#\}/g, "");
 }
 
+/**
+ * Formatting that can put other words over a link or have a picture fetched: an
+ * HTML tag with attributes, a Markdown link or picture, a link defined elsewhere
+ * in the text, and Slack's own form. Phones and Home Assistant's notification
+ * panel format a message on their own, so this is about the text, whatever
+ * `parse_mode` says. A plain address is fine: it shows where it leads.
+ */
+const LINK_MARKUP = /<[a-z][\w:-]*[\s/][^<>]*=|\]\(|\]:\s*<?([a-z][a-z0-9+.-]*:\S|\/)|<[^<>|\s]+\|/i;
+
+/** Whether a text has such formatting, written out or put together by a template. */
+function hasLinkMarkup(text: string): boolean {
+  const templates: string[] = [];
+  const outline = text.replace(/\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}/g, (t) => (templates.push(t), "{{}}"));
+  if (LINK_MARKUP.test(outline) || LINK_MARKUP.test(literalText(text))) return true;
+  if (/[<\]]\S*?\{\{/.test(outline)) return true; // a template right behind a tag or a bracket
+  return templates.some((t) => (t.match(/'[^']*'|"[^"]*"/g) ?? []).some((quoted) => /[<\]\\]/.test(quoted)));
+}
+
 /** The fields of a notification call the assistant may fill. `target` is checked on its own. */
 const NOTIFY_FIELDS: ReadonlySet<string> = new Set(["message", "title", "data", "target", "entity_id"]);
 
@@ -283,11 +301,11 @@ const NOTIFY_DATA_KEYS: ReadonlySet<string> = new Set([
 /** iOS keeps its display options in `push`; these, as plain values. */
 const NOTIFY_PUSH_KEYS: ReadonlySet<string> = new Set(["sound", "badge", "interruption-level"]);
 
-/** A number, a yes or no, or text that is no web address and no template. */
+/** A number, a yes or no, or text that is no web address, no link and no template. */
 const plainValue = (value: unknown): boolean =>
   typeof value === "number" ||
   typeof value === "boolean" ||
-  (typeof value === "string" && !/:\/\/|\{[{%#]/.test(value));
+  (typeof value === "string" && !/:\/\/|\{[{%#]/.test(value) && !LINK_MARKUP.test(value));
 
 /** Why the extra fields of a notification are not available, or null. */
 function notifyFieldsRefusal(payload: Record<string, unknown>): string | null {
@@ -328,8 +346,9 @@ function notifyFieldsRefusal(payload: Record<string, unknown>): string | null {
  * send a message to the recipients the user configured, but not pick its own
  * (`target` on the per-service notify calls, which on email or messaging
  * services reaches anyone), and not send the companion app's phone commands,
- * written out or assembled by a template, and nothing beyond a message, a title
- * and display options (`notifyFieldsRefusal`).
+ * written out or assembled by a template, nothing beyond a message, a title and
+ * display options (`notifyFieldsRefusal`), and no link hidden behind other
+ * words (`hasLinkMarkup`).
  *
  * @param target A `target` given beside the payload, as an automation step has.
  */
@@ -349,6 +368,12 @@ export function notifyRefusal(
   }
   const fields = notifyFieldsRefusal(payload);
   if (fields) return fields;
+  if ([payload.title, payload.message].some((text) => typeof text === "string" && hasLinkMarkup(text))) {
+    return (
+      `A notification can't have links, pictures or styled tags in its text. A web address must be ` +
+      `written out in full, as plain text.`
+    );
+  }
   const message = payload.message;
   if (typeof message === "string") {
     if (/\{%/.test(message)) {

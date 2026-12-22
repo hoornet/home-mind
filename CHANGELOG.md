@@ -2,6 +2,14 @@
 
 All notable changes to Home Mind are documented here.
 
+## [0.22.12] - 2026-12-22
+
+### Changed (ha/)
+- **A link in a notification always shows where it goes.** The assistant can still send you a web address, but only written out in full, not behind other words. Bold text and line breaks still work.
+- GPS coordinates stay hidden from the assistant in more places, such as the address sensor of the Home Assistant phone app.
+
+No configuration change.
+
 ## [0.22.11] - 2026-12-21
 
 ### Changed (ha/, llm/, memory/)

@@ -191,6 +191,39 @@ describe("notifyRefusal", () => {
     expect(notifyRefusal("send_message", { message: "hi", entity_id: "notify.kitchen" })).toBeNull();
   });
 
+  it("takes an address written out, and no formatting that hides one", () => {
+    for (const message of [
+      "Recipe: https://example.com/soup?id=2",
+      "[Kitchen] Window open (since 21:30)",
+      "[Kitchen]: 21:30, [Hall]: open/closed",
+      "Below 5 °C <b>outside</b><br>Humidity < 40 % | fine",
+      "[Kitchen]: {{ states('sensor.kitchen') }} °C, {{ state_attr('weather.home', 'x')['y'] }}",
+      "{{ 'cold' if states('sensor.out') | float < 5 else 'warm' }} outside",
+      "Rain {{state_attr('weather.home','x')['a']}}/{{states('sensor.b')}} mm, {{ 1 if 2 <b|float else 3 }}",
+    ]) {
+      expect(notifyRefusal("mobile_app_phone", { message, title: message }), message).toBeNull();
+    }
+    for (const text of [
+      '<a href="https://example.com">Recipe</a>',
+      "<img src='/local/garden.jpg'>",
+      '<span style="color: red">Hot</span>',
+      "[Recipe](https://example.com)",
+      "![Garden](/local/garden.jpg)",
+      "See [Recipe]\n\n[Recipe]: https://example.com",
+      "<https://example.com|Recipe>",
+      "[Recipe]{{ '(https://example.com)' }}",
+      "Soup {{ '[Recipe](https://example.com)' }}",
+      "[Recipe]{{ '' }}(https://example.com)",
+      "[Recipe]: {{ '' }}https://example.com",
+    ]) {
+      expect(notifyRefusal("mobile_app_phone", { message: text }), text).toMatch(/written out/);
+      expect(notifyRefusal("send_message", { message: "hi", title: text }), text).toMatch(/written out/);
+    }
+    expect(notifyRefusal("mobile_app_phone", { message: "hi", data: { subtitle: "[Recipe](example.com)" } })).toMatch(
+      /not available to you/
+    );
+  });
+
   it("lets an ordinary message through, templated or not", () => {
     expect(notifyRefusal("mobile_app_phone", { message: "Dinner is ready", title: "Kitchen" })).toBeNull();
     expect(notifyRefusal("mobile_app_phone", { message: "TTS engine is fine" })).toBeNull();
