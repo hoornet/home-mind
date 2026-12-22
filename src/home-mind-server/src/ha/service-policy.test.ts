@@ -135,24 +135,11 @@ describe("notifyRefusal", () => {
     expect(notifyRefusal("send_message", { message: "hi" }, { entity_id: "notify.kitchen" })).toBeNull();
   });
 
-  it("refuses the companion app's commands to the phone, written out or assembled", () => {
-    for (const message of [
-      "command_dnd",
-      "request_location_update",
-      "clear_notification",
-      "remove_channel",
-      "TTS",
-      "{{ 'x' }} command_dnd",
-      "comm{{ 'and_dnd' }}",
-      "{{ 'command' }}_dnd",
-      "comm {{- 'and_dnd' }}",
-    ]) {
+  it("refuses the companion app's commands to the phone", () => {
+    for (const message of ["command_dnd", "request_location_update", "clear_notification", "remove_channel", " TTS "]) {
       expect(notifyRefusal("mobile_app_phone", { message })).toMatch(/command to the phone/);
     }
-    expect(notifyRefusal("mobile_app_phone", { message: "{{ 'x' }}" })).toMatch(/plain text/);
-    expect(
-      notifyRefusal("mobile_app_phone", { message: "{% if false %} hello {% else %}{{ 'x' }}{% endif %}" })
-    ).toMatch(/statements/);
+    expect(notifyRefusal("mobile_app_phone", { message: "Use command_dnd at night" })).toBeNull();
   });
 
   it("takes display options, and no links, buttons, pictures or files", () => {
@@ -196,10 +183,10 @@ describe("notifyRefusal", () => {
       "Recipe: https://example.com/soup?id=2",
       "[Kitchen] Window open (since 21:30)",
       "[Kitchen]: 21:30, [Hall]: open/closed",
+      "[Kitchen]: window:open",
+      "[Alarm]: zone1:armed",
+      "Temp <5|Humidity 40",
       "Below 5 °C <b>outside</b><br>Humidity < 40 % | fine",
-      "[Kitchen]: {{ states('sensor.kitchen') }} °C, {{ state_attr('weather.home', 'x')['y'] }}",
-      "{{ 'cold' if states('sensor.out') | float < 5 else 'warm' }} outside",
-      "Rain {{state_attr('weather.home','x')['a']}}/{{states('sensor.b')}} mm, {{ 1 if 2 <b|float else 3 }}",
     ]) {
       expect(notifyRefusal("mobile_app_phone", { message, title: message }), message).toBeNull();
     }
@@ -210,11 +197,15 @@ describe("notifyRefusal", () => {
       "[Recipe](https://example.com)",
       "![Garden](/local/garden.jpg)",
       "See [Recipe]\n\n[Recipe]: https://example.com",
+      "See [Recipe]\n\n[Recipe]: &#104;ttps://example.com",
+      "See [Recipe]\n\n[Recipe]: https&colon;//example.com",
+      "See [Recipe]\n\n[Recipe]: \\/\\/example.com",
+      "> [Recipe]\n>\n> [Recipe]:\n> https://example.com",
+      "[Recipe]: mailto:cook@example.com",
+      "[Recipe]: recipes://soup",
+      "![Garden]\n\n[Garden]: /local/garden.jpg",
       "<https://example.com|Recipe>",
-      "[Recipe]{{ '(https://example.com)' }}",
-      "Soup {{ '[Recipe](https://example.com)' }}",
-      "[Recipe]{{ '' }}(https://example.com)",
-      "[Recipe]: {{ '' }}https://example.com",
+      "<!date^1392734382^Recipe for {date}^https://example.com/|Recipe>",
     ]) {
       expect(notifyRefusal("mobile_app_phone", { message: text }), text).toMatch(/written out/);
       expect(notifyRefusal("send_message", { message: "hi", title: text }), text).toMatch(/written out/);
@@ -224,14 +215,11 @@ describe("notifyRefusal", () => {
     );
   });
 
-  it("lets an ordinary message through, templated or not", () => {
-    expect(notifyRefusal("mobile_app_phone", { message: "Dinner is ready", title: "Kitchen" })).toBeNull();
-    expect(notifyRefusal("mobile_app_phone", { message: "TTS engine is fine" })).toBeNull();
-    expect(
-      notifyRefusal("mobile_app_phone", { message: "It is {{ states('sensor.outside') }} outside" })
-    ).toBeNull();
-    expect(notifyRefusal("mobile_app_phone", { message: "Now {{ states('sensor.outside') }}" })).toBeNull();
-    expect(notifyRefusal("mobile_app_phone", { message: "Hi {{ name }}!" })).toBeNull();
+  it("takes no template in a notification sent directly", () => {
+    for (const text of ["It is {{ states('sensor.out') }} °C", "{% if true %}Hi{% endif %}", "Hi {# there #}"]) {
+      expect(notifyRefusal("mobile_app_phone", { message: text }), text).toMatch(/exactly as written/);
+      expect(notifyRefusal("mobile_app_phone", { message: "hi", title: text }), text).toMatch(/exactly as written/);
+    }
   });
 });
 

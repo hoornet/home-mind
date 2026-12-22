@@ -72,12 +72,17 @@ describe("forAssistant", () => {
           gps_position: ["46.0512", "14.5051"],
           place: { lat: 46.0512, lng: 14.5051, name: "Park" },
           centre: "[46.0512, 14.5051]",
+          track: "46.0512, 14.5051, 300",
+          position: [46.0512, 14.5051],
+          home_latitude: 46.0512,
+          homeLongitude: 14.5051,
+          geoLocation: { point: [46.0512, 14.5051] },
           Locality: "Ljubljana",
         },
       })
     ).toEqual({
       entity_id: "sensor.phone_geocoded_location",
-      attributes: { last_locations: [], place: { name: "Park" }, Locality: "Ljubljana" },
+      attributes: { last_locations: [], place: { name: "Park" }, geoLocation: {}, Locality: "Ljubljana" },
     });
   });
 
@@ -87,7 +92,11 @@ describe("forAssistant", () => {
       hs_color: [30.5, 80.2],
       current_position: 40,
       position: [2, 3],
-      map_position: [25512.5, 24310.2],
+      last_position: [25512.5, 24310.2],
+      ptz_position: [0.5, 0.1],
+      composition: [20.5, 79.5],
+      disk_allocation: [40.5, 59.5],
+      geometry: [1.5, 2.5],
       locations: ["Kitchen", "Hall"],
       Location: "N/A",
     };
