@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.12
+
+- **A link in a notification always shows where it goes.** The assistant can still send you a web address, but only written out in full, not behind other words. Bold text and line breaks still work.
+- **A value in a notification is always filled in.** Home Assistant no longer fills in templates in a notification that is sent directly, so the assistant looks the value up and writes it out.
+- GPS coordinates stay hidden from the assistant in more places, such as the address sensor of the Home Assistant phone app. Server 0.22.12.
+
 ## 0.22.11
 
 - **The assistant no longer saves door, alarm or Wi-Fi codes, PINs or passwords to its memory**, even when asked to, because anyone who can talk to it can hear what it remembers. Error codes and other codes that open nothing are remembered as before. The assistant recognises these by how they are said, so if one ever slips through, or you told an earlier version one, ask what it remembers and have it forget it.
