@@ -62,6 +62,52 @@ describe("forAssistant", () => {
     ).toEqual({ attributes: { friendly_name: "Garden", stream_path: "rtsp://10.0.0.9:554/stream1", version: "21.2" } });
   });
 
+  it("takes out places kept as a list or under short names", () => {
+    expect(
+      forAssistant({
+        entity_id: "sensor.phone_geocoded_location",
+        attributes: {
+          Location: [46.0512, 14.5051],
+          last_locations: [[46.0512, 14.5051], [46.05, 14.51]],
+          gps_position: ["46.0512", "14.5051"],
+          place: { lat: 46.0512, lng: 14.5051, name: "Park" },
+          centre: "[46.0512, 14.5051]",
+          track: "46.0512, 14.5051, 300",
+          position: [46.0512, 14.5051],
+          last_known_position: [46.0512, 14.5051],
+          location2: [46.0512, 14.5051],
+          "Last Location": [46.0512, 14.5051],
+          "home-gps": [46.0512, 14.5051],
+          "Home Latitude": 46.0512,
+          home_latitude: 46.0512,
+          homeLongitude: 14.5051,
+          geoLocation: { point: [46.0512, 14.5051] },
+          Locality: "Ljubljana",
+        },
+      })
+    ).toEqual({
+      entity_id: "sensor.phone_geocoded_location",
+      attributes: { last_locations: [], place: { name: "Park" }, geoLocation: {}, Locality: "Ljubljana" },
+    });
+  });
+
+  it("keeps lists of numbers that are no place", () => {
+    const attributes = {
+      xy_color: [0.32, 0.33],
+      hs_color: [30.5, 80.2],
+      current_position: 40,
+      position: [2, 3],
+      last_position: [25512.5, 24310.2],
+      ptz_position: [0.5, 0.1],
+      composition: [20.5, 79.5],
+      disk_allocation: [40.5, 59.5],
+      geometry: [1.5, 2.5],
+      locations: ["Kitchen", "Hall"],
+      Location: "N/A",
+    };
+    expect(forAssistant({ attributes })).toEqual({ attributes });
+  });
+
   it("keeps entity ids, counts and flags whose names only sound secret", () => {
     const answer = {
       "calendar.secretary": { events: [{ summary: "Dentist" }] },

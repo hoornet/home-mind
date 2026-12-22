@@ -69,6 +69,15 @@ describe("handleToolCall", () => {
       changed_states: shown,
       service_response: {},
     });
+    vi.mocked(ha.getHistory).mockResolvedValueOnce([
+      { entity_id: "sensor.van", state: "46.0512,14.5051", last_changed: "2026-01-01T08:00:00Z" },
+      { entity_id: "sensor.van", state: "parked", last_changed: "2026-01-01T09:00:00Z" },
+    ] as never);
+    expect(await handleToolCall(ha, "get_history", { entity_id: "sensor.van" })).toEqual({
+      entity_id: "sensor.van",
+      kind: "raw",
+      points: [{ last_changed: "2026-01-01T08:00:00Z" }, { state: "parked", last_changed: "2026-01-01T09:00:00Z" }],
+    });
   });
 
   it("dispatches get_entities to ha.getEntities", async () => {
