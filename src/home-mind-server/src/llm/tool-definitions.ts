@@ -139,7 +139,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         query: {
           type: "string",
           description:
-            "The exact text of the remembered fact to forget, copied verbatim from 'What You Remember About This User' (or from a candidate returned by an earlier call).",
+            "The exact text of the remembered fact to forget, copied verbatim from 'What You Remember About This User' (or from a candidate returned by an earlier call). For a code, PIN or password, which are never listed there: 'saved codes'.",
         },
       },
       required: ["query"],

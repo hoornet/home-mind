@@ -8,6 +8,7 @@
  */
 
 import type { Fact, FactCategory } from "./types.js";
+import { givesSecret } from "../llm/log-input.js";
 
 // Map our fact categories to Shodh memory types
 const CATEGORY_TO_SHODH_TYPE: Record<FactCategory, string> = {
@@ -404,9 +405,12 @@ export class ShodhMemoryStore {
    * Only ids and tags go to Shodh here, never the user's message: long-term
    * memory holds the facts we store and nothing else. Don't add a call that
    * hands it the conversation.
+   *
+   * A code or password that an earlier version saved stays out: what the model
+   * sees it can say to whoever is talking to it.
    */
   async getFactsWithinTokenLimit(userId: string, maxTokens: number): Promise<Fact[]> {
-    const facts = await this.shodh.recallByTags(userId, 100);
+    const facts = (await this.shodh.recallByTags(userId, 100)).filter((fact) => !givesSecret(fact.content));
 
     // Trim to token budget (rough 4-char/token estimate)
     const result: Fact[] = [];

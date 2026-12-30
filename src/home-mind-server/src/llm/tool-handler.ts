@@ -1,6 +1,6 @@
 import type { HomeAssistantClient } from "../ha/client.js";
 import { summarizeHistory } from "./history-summary.js";
-import { describeToolFailure, describeToolInput } from "./log-input.js";
+import { describeToolFailure, describeToolInput, givesSecret, namesCode } from "./log-input.js";
 import type { IMemoryStore } from "../memory/interface.js";
 import type { IFactExtractor } from "./interface.js";
 import type { ExtractedFact } from "../memory/types.js";
@@ -12,6 +12,8 @@ import {
   contentSimilarity,
   normalizeFactContent,
   looksLikeRelearn,
+  type FactGroup,
+  type ResolutionResult,
   MATCH_THRESHOLD,
 } from "../memory/fact-resolution.js";
 import {
@@ -84,6 +86,41 @@ function alreadyGoneResult(
     };
   }
   return null;
+}
+
+/** The confirmation gate's identity for the saved codes. No letters or digits, so it is never similar to a request. */
+const SAVED_CODES = "***";
+
+/**
+ * What a forget request is about. Codes and passwords that an earlier version
+ * saved are one thing to forget, all together: the assistant doesn't use them,
+ * and since it never sees them, neither it nor the user could tell which is
+ * meant. They come first when the request names a code or is closest to one,
+ * unless it is the exact text of another memory. `codes` is empty when the
+ * request is not about them.
+ */
+function resolveForget(query: string, facts: Fact[]): { resolution: ResolutionResult; codes: Fact[] } {
+  const codes = facts.filter((f) => givesSecret(f.content));
+  const visible = resolveForgetQuery(query, facts.filter((f) => !givesSecret(f.content)));
+  const exact = visible.status === "match" && visible.group.normalized === normalizeFactContent(query);
+  if (codes.length === 0 || exact || !(namesCode(query) || closestIsCode(query, facts))) {
+    return { resolution: visible, codes: [] };
+  }
+  const group: FactGroup = {
+    content: codes.length === 1 ? "1 saved code or password" : `${codes.length} saved codes or passwords`,
+    normalized: SAVED_CODES,
+    ids: codes.map((f) => f.id),
+  };
+  return { resolution: { status: "match", group }, codes };
+}
+
+function closestIsCode(query: string, facts: Fact[]): boolean {
+  const found = resolveForgetQuery(query, facts);
+  const closest =
+    found.status === "match" ? found.group.content
+    : found.status === "ambiguous" ? found.candidates[0].content
+    : found.suggestions[0];
+  return closest !== undefined && givesSecret(closest);
 }
 
 /**
@@ -182,7 +219,7 @@ export async function handleToolCall(
           break;
         }
 
-        const resolution = resolveForgetQuery(query, facts);
+        const { resolution, codes } = resolveForget(query, facts);
 
         if (resolution.status === "none") {
           noteForgetTargets(ctx, ...resolution.suggestions);
@@ -190,7 +227,10 @@ export async function handleToolCall(
             no_match: true,
             suggestions: resolution.suggestions,
             message:
-              "No remembered fact matches that. NOTHING was deleted. Do NOT retry with reworded guesses. If the user was trying to change YOUR name or personality, that is not a stored memory and never will be — tell them it is set in the custom system prompt for this integration. If exactly one of 'suggestions' is clearly what they mean, call again with that suggestion's exact text (it will still only preview). Otherwise tell them you don't have that memory — never delete something merely similar.",
+              "No remembered fact matches that. NOTHING was deleted. Do NOT retry with reworded guesses. If the user was trying to change YOUR name or personality, that is not a stored memory and never will be — tell them it is set in the custom system prompt for this integration. If exactly one of 'suggestions' is clearly what they mean, call again with that suggestion's exact text (it will still only preview). Otherwise tell them you don't have that memory — never delete something merely similar." +
+              (facts.some((f) => givesSecret(f.content))
+                ? " If they mean a code or password: an earlier version saved some, which you are never shown, so NEVER say that none is saved. Call again with the query 'saved codes' for those."
+                : ""),
           };
           break;
         }
@@ -230,8 +270,9 @@ export async function handleToolCall(
           result = {
             confirmation_required: true,
             memory_to_forget: group.content,
-            message:
-              'This is a PREVIEW — NOTHING has been forgotten yet (this is expected, not an error, so do NOT retry or reword in this turn). Tell the user you will forget exactly this memory, quoting "memory_to_forget" word for word, and ask them to confirm. Then STOP. After they say yes in their NEXT message, call forget_memory again with "query" set to that exact text to actually forget it. Never tell the user a memory is forgotten until a call returns "success": true.',
+            message: codes.length > 0
+              ? 'This is a PREVIEW — NOTHING has been forgotten yet (this is expected, not an error, so do NOT retry or reword in this turn). An earlier version saved these. You are NEVER shown their text or what they are for, so do NOT guess, and do NOT claim that the one the user means is among them. Tell the user how many saved codes or passwords there are, that you do not use them or read them out, and that they can only be forgotten all together. Ask whether to forget them all. Then STOP. After they say yes in their NEXT message, call forget_memory again with the same "query" as now. Never tell the user they are forgotten until a call returns "success": true.'
+              : 'This is a PREVIEW — NOTHING has been forgotten yet (this is expected, not an error, so do NOT retry or reword in this turn). Tell the user you will forget exactly this memory, quoting "memory_to_forget" word for word, and ask them to confirm. Then STOP. After they say yes in their NEXT message, call forget_memory again with "query" set to that exact text to actually forget it. Never tell the user a memory is forgotten until a call returns "success": true.',
           };
           break;
         }
@@ -297,7 +338,8 @@ export async function extractAndStoreFacts(
    */
   forgetTargets?: string[]
 ): Promise<number> {
-  const existingFacts = await memory.getFacts(userId);
+  // The model reads these too, so no code or password from an earlier version.
+  const existingFacts = (await memory.getFacts(userId)).filter((fact) => !givesSecret(fact.content));
 
   const extractedFacts = await extractor.extract(
     userMessage,

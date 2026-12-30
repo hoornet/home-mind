@@ -16,19 +16,27 @@ const HIDDEN = "(not logged)";
 /** `userPin` as `user_Pin` and `doorPINValue` as `door_PIN_Value`, so that the words can be told apart. */
 const words = (text: string): string =>
   text.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/([A-Z])([A-Z][a-z])/g, "$1_$2");
-/** Slovenian names by their English ones: `koda_vrata`, "geslo", "šifra", "pri kodi", but not Škoda or Kodi. */
+/**
+ * Slovenian names by their English ones: `koda_vrata`, "geslo", "šifra", "pri kodi", but not Škoda or Kodi.
+ * The most common German, French, Spanish and Italian ones too: "Türcode", "mot de passe", "código".
+ */
 const english = (text: string): string =>
   text
     .normalize("NFC")
     .replace(/(?<![sš])kod(a|e|o|ah|am|ama|ami)?(?!\p{L})/giu, "code")
     .replace(/(?<!\p{L}|media_player\.)kodi(?!\.?\p{L})/gu, "code")
     .replace(/(gesl(o|a|u|i|om|oma|ih|em)|gesel|[sš]ifr(a|e|o|i|ah|am|ama|ami)|[sš]ifer)(?!\p{L})/giu, "password")
-    .replace(/(?<!\p{L})pin(a|e|u|i|om|oma|ov|ih)(?!\p{L})/giu, "pin");
+    .replace(/(?<!\p{L})pin(a|e|u|i|om|oma|ov|ih)(?!\p{L})/giu, "pin")
+    .replace(/(alarm|t[uü]r|tor|garagen?|schloss|zugangs|sicherheits)code/giu, "alarm code")
+    .replace(/(?<!\p{L})(c[oó]digo|codice)(?!\p{L})/giu, "code")
+    .replace(/kennwort|passwort|mot de passe|contrase[nñ]a/giu, "password")
+    .replace(/(?<!\p{L})(t[uü]r|porte|puerta|porta|portail|cancello|garagentor|serrure|cerradura)(?!\p{L})/giu, "door")
+    .replace(/(?<=\s)(ist|lautet|est|es|è)(?=\s)/giu, "is");
 const matches = (pattern: RegExp, text: string): boolean =>
   [text, words(text)].some((form) => pattern.test(form) || pattern.test(english(form)));
 
 /** After the name of a code: what gives it, "is 4711", "je hruska", "= x". */
-const GIVEN = /(code|passw\w*|passcode|passphrase|pin)\W+(\w+\W+){0,3}?(is|are|was|je|so|bo)\s+\S/i;
+const GIVEN = /(code|passw\w*|passcode|passphrase|pin)[^\w;]+(\w+[^\w;]+){0,3}?(is|are|was|je|so|bo)\s+\S/i;
 /** What a code opens. Error, postal, area and QR codes open nothing, and are worth remembering. */
 const GUARD = String.raw`(?<![a-z])(alarm|door|lock|gate|garage|safe|keypad|entry|access|security|wi-?fi|wlan|network|unlock|disarm|vrat|klju[cč]avnic|gara[zž]|sef|vhod|dostop|varnost|omre[zž]j)\w*`;
 const CODE_WORD = String.raw`(code|(?<![a-z])pin(?![a-z]))`;
@@ -46,38 +54,73 @@ const PIN_GIVEN = /(?<![a-z])pin(\s*[:=]\s*\d{3}|\W+(\w+\W+){0,3}?(is|are|was|je
  * is E4" and "koda napake alarma je 100" are remembered.
  */
 const OPENS_NOTHING =
-  /\b(error|fault|status|qr|bar|postal|post|zip|area|country|dress|colou?r|product|model|serial|region|battery)[\s-]+code\b|\bcode[\s-]+napak\w*|\bpassw\w*[\s-]+(manager|vault|app|policy|reset)\b/gi;
+  /\b(error|fault|status|qr|bar|postal|post|zip|area|country|dress|colou?r|product|model|serial|region|battery)[\s-]+code\b|\bcode[\s-]+(napak\w*|postale?|(d'|de |di )?err\w+)|\bpassw\w*[\s-]+(manager|vault|app|policy|reset)\b/gi;
 
-/** A value right after the name of a code: "code 4711", "PIN: 1234", "geslo = x", but not "the door code every 180 days". */
-const NAMED_VALUE = /(code|pin|passw\w*|passcode|passphrase)\W{1,3}(\d[ -]?){3}|[:=]/i;
+/**
+ * A value right after the name of a code: "code 4711", "PIN: 1234", "geslo = x", but not
+ * "the door code every 180 days". The colon in a time, "22:30", gives nothing.
+ */
+const NAMED_VALUE = /(code|pin|passw\w*|passcode|passphrase)\W{1,3}(\d[ -]?){3}|[:=](?!\d\d(?!\d))/i;
 /** A code of any kind given as digits: "the code for the shed is 1234". Error and postal codes are taken out first. */
 const CODE_DIGITS = /(?<![a-z])code\W+(\w+\W+){0,4}?(is|are|was|je|:|=)\s*(\d[ -]?){3}/i;
 /** Something being opened or switched off. */
 const OPENING = /\b(open\w*|unlock\w*|disarm\w*|arm(s|ed|ing)?|odpr\w*|odklen\w*)\b/i;
 /** The value first: "uses blue-elephant as the Wi-Fi password", "set 4711 as the alarm code". */
-const VALUE_FIRST = /\bas\s+(the\s+|a\s+|an\s+|my\s+|our\s+)?([\w-]+\s+){0,2}?(password|passcode|passphrase|pin|code)\b(?!\s+[a-z])/i;
+const VALUE_FIRST = /\bas\s+(the\s+|a\s+|an\s+|my\s+|our\s+)?([\w-]+\s+){0,2}?(password|passcode|passphrase|pin|code)\b(?!\s+(?!(for|to|at|in|on)\b)[a-z])/i;
 /**
  * Digits to key in, with no word for a code: "to open the gate you punch in 2580".
  * Only next to something being opened, so "types 120 words per minute" is kept.
  */
 const KEYED_DIGITS = /\b(punch|enter|type|key|dial|tap)(s|es|ed|ing)?\s+(in\s+)?(\w+\s+){0,2}?(\d[ -]?){3}/i;
 
+/** Where a value ends. "is 2000 mm" and "with 1000 lux" are measurements, not codes. */
+const END = String.raw`["')]*\s*([.,;!?]|$|(and|or|but|for|to|in|at|on|when|if|za|in|ali|ko)\b)`;
+/** Four to eight digits, however they are grouped: "4711", "47 11", "12-34-56". */
+const DIGITS = String.raw`["'(]*\d([ -]?\d){3,7}(?!\d)${END}`;
+/** One word of eight characters or more with a digit in it, as Wi-Fi keys are. */
+const KEY_VALUE = String.raw`["'(]*(?=\S*\d)[\w!@#$%&*+-]{8,}${END}`;
+/** Values given without the word code, PIN or password. */
+const UNNAMED = [
+  // "The alarm is 4711", "alarm je 4711", but not "the door sensor threshold is 1500"
+  `${GUARD}\\s+((panel|keypad|system)\\s+)?(is|are|je|so)\\s+${DIGITS}`,
+  // "The gate opens with 2580", "disarm it with 4711"
+  String.raw`\b(open\w*|unlock\w*|disarm\w*|odpr\w*|odklen\w*|izklop\w*)\W+(\w+\W+){0,5}?(with|using|by|s|z)\s+${DIGITS}`,
+  // "The keypad combination is 2580", "safe combination: 12-34-56"
+  `${GUARD}\\W+(\\w+\\W+){0,2}?(combination|kombinacij\\w*)\\W+(\\w+\\W+){0,3}?${DIGITS}`,
+  // "The guest network key is hunter2x", "Wi-Fi key: 12345678"
+  String.raw`(?<![a-z])(wi-?fi|wlan|network|omre[zž]j\w*)\W+(\w+\W+)?(key|klju[cč])(\s+(is|je)\s+|\s*[:=]\s*)${KEY_VALUE}`,
+  // "Our Wi-Fi is blue-elephant-22"
+  String.raw`(?<![a-z])(wi-?fi|wlan)\s+(is|je)\s+${KEY_VALUE}`,
+].map((pattern) => new RegExp(pattern, "i"));
+
 /**
  * A sentence that gives a code, PIN or password: "the alarm code is 4711",
  * "Wifi geslo je hruska", "PIN: 1234". One that only mentions one ("the gate has a
  * keypad code"), and codes that open nothing ("error code E4 is normal"), do not.
- * Narrower than what the log hides: this decides what is never remembered.
+ * Narrower than what the log hides: this decides what is never remembered, and
+ * which memories from before that are kept from the model.
  */
 export function givesSecret(text: string): boolean {
   return [text, words(text)].some((form) =>
-    [form, english(form)].map((f) => f.replace(OPENS_NOTHING, " ")).some(
-      (f) =>
+    [form, english(form)].some((whole) => {
+      const f = whole.replace(OPENS_NOTHING, " ");
+      return (
         CODE_DIGITS.test(f) ||
+        // Not when the digits belong to a code that opens nothing: "the postal code for the garage is 1000".
+        (f === whole && UNNAMED.some((pattern) => pattern.test(f))) ||
         (KEYED_DIGITS.test(f) && (OPENING.test(f) || new RegExp(GUARD, "i").test(f))) ||
         (VALUE_FIRST.test(f) && (PASSWORD.test(f) || GUARDED_CODE.test(f))) ||
         ((PASSWORD.test(f) || GUARDED_CODE.test(f) || PIN_GIVEN.test(f)) &&
           (NAMED_VALUE.test(f) || GIVEN.test(f)))
-    )
+      );
+    })
+  );
+}
+
+/** Whether a request is about a code, PIN or password, whichever it is: "alarm code", "koda za alarm", but not "postal code". */
+export function namesCode(text: string): boolean {
+  return [text, english(text)].some((form) =>
+    /(?<![a-z])(codes?|pins?)(?![a-z])|passw|passcode|passphrase/i.test(form.replace(OPENS_NOTHING, " "))
   );
 }
 

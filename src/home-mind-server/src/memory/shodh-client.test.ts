@@ -429,6 +429,22 @@ describe("ShodhMemoryStore", () => {
       expect(facts.length).toBeLessThanOrEqual(2);
     });
 
+    it("leaves out codes and passwords, also when it counts and reinforces", async () => {
+      const memory = (id: string, content: string) => ({
+        id, experience: { content, memory_type: "Context", tags: [] }, importance: 0.5, created_at: "2026-01-25T10:00:00Z",
+      });
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ memories: [memory("code", "The alarm code is 4711"), memory("cat", "The cat is Miki")], count: 2 }),
+      });
+      mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ memories_processed: 1 }) });
+
+      // Room for one of the two.
+      const facts = await store.getFactsWithinTokenLimit("user-1", 6);
+      expect(facts.map((f) => f.content)).toEqual(["The cat is Miki"]);
+      expect(JSON.parse(mockFetch.mock.calls[1][1].body as string).ids).toEqual(["cat"]);
+    });
+
     it("reinforces retrieved facts", async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
