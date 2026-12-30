@@ -98,13 +98,19 @@ Port `3100` is published so the integration, and anything else you point at the
 server, can reach the API.
 Shodh Memory listens on loopback inside the container only and is not exposed.
 
-Anyone who can talk to Home Mind can hear what it remembers, at a voice
-satellite as much as in the app, and can teach it something new or ask it to
-forget something. That is why it doesn't save door, alarm or Wi-Fi codes, PINs or
-passwords to its memory, also when you ask it to; error codes are remembered as
-usual. It recognises them by how they are said, so if one ever slips through, or
-you told an earlier version one, ask Home Mind what it remembers and have it
-forget it.
+Everyone who writes to Home Mind in the app has a memory of their own, and all
+voice satellites share one. Anyone who can talk to a satellite can hear what that
+one remembers, teach it something new or ask it to forget something.
+
+That is why Home Mind doesn't save door, alarm or Wi-Fi codes, PINs or passwords
+to its memory, also when you ask it to, and doesn't use the ones that versions
+before 0.22.11 saved. To remove the old ones, say "forget the saved codes", in the
+app or at a satellite, wherever you told it. It says how many there are, without
+reading them out, and forgets them all together once you agree to that. It
+recognises codes by how they are said, so if one ever slips through, ask Home
+Mind what it remembers and have it forget it. The other way round, a few memories
+with a number in them may be taken for a code and go with the rest; please tell
+it those again in other words. Error codes are remembered as usual.
 
 ## Migrating from Docker Compose
 

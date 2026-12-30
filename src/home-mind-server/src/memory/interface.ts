@@ -9,7 +9,12 @@ import type { Fact, FactCategory } from "./types.js";
 
 export interface IMemoryStore {
   // Fact operations
-  getFacts(userId: string): Promise<Fact[]>;
+  /**
+   * What is stored, codes from before 0.22.11 included, so not for the model:
+   * the first hundred, or everything with `all`.
+   */
+  getFacts(userId: string, all?: boolean): Promise<Fact[]>;
+  /** What the model may see: never a fact that gives a code or password (`givesSecret`). */
   getFactsWithinTokenLimit(userId: string, maxTokens: number): Promise<Fact[]>;
   addFact(
     userId: string,
