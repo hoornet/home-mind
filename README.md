@@ -220,7 +220,7 @@ If a per-request prompt is provided, it overrides the server default. If neither
 ### Tips for Effective Custom Prompts
 
 - **Lead with identity**: Start with "You are [name], ...". This becomes the very first thing the AI reads
-- **Keep personality rules concise**: Shorter, punchier persona instructions work better than long rulebooks, especially on smaller models (Haiku, gpt-4o-mini)
+- **Keep personality rules concise**: Shorter, punchier persona instructions work better than long rulebooks, especially on smaller models (Haiku, gpt-6-luna)
 - **Separate concerns**: Put personality in the custom prompt; let the built-in prompt handle tool usage and memory
 
 ### How It Differs from Anthropic Console / OpenAI Playground
