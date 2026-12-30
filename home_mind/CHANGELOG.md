@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.13
+
+- **Home Mind no longer uses door, alarm or Wi-Fi codes, PINs or passwords that an earlier version saved.** Since 0.22.11 it doesn't save them any more; now it also leaves out the ones it still has. If you had it tell guests the Wi-Fi password, it won't do that any longer.
+- **To remove the old ones, say "forget the saved codes".** Home Mind tells you how many there are, without reading them out, and forgets them all together once you agree. Everyone has a memory of their own in the app and all voice satellites share one, so ask in both places.
+- **Home Mind recognises more ways of giving a code**, also without the word code or password. It goes by how something is said, so if you ever told it a code in other words or in another language, ask it what it remembers and have it forget it.
+- A few other memories with a number in them may be taken for a code, and are left out and forgotten along with the rest. If Home Mind no longer knows something like that, please tell it again in other words. It mentions this too before it forgets anything.
+- On 14 January 2027 OpenAI ends `gpt-4o`, `gpt-4.1`, `gpt-4.1-mini` and `gpt-4o-mini`. If you use one of them, please pick another **Model** before then, such as `gpt-6-luna` with **Reasoning effort** set to `none`. Server 0.22.13.
+
 ## 0.22.12
 
 - **A link in a notification always shows where it goes.** The assistant can still send you a web address, but only written out in full, not behind other words. Bold text and line breaks still work.
