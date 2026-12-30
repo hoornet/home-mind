@@ -27,10 +27,12 @@ const english = (text: string): string =>
     .replace(/(?<!\p{L}|media_player\.)kodi(?!\.?\p{L})/gu, "code")
     .replace(/(gesl(o|a|u|i|om|oma|ih|em)|gesel|[sš]ifr(a|e|o|i|ah|am|ama|ami)|[sš]ifer)(?!\p{L})/giu, "password")
     .replace(/(?<!\p{L})pin(a|e|u|i|om|oma|ov|ih)(?!\p{L})/giu, "pin")
-    .replace(/(alarm|t[uü]r|tor|garagen?|schloss|zugangs|sicherheits)code/giu, "alarm code")
+    .replace(/\p{L}{0,20}(alarm|t[uü]r|tor|garagen?|schloss|zugangs|sicherheits)code/giu, "alarm code")
     .replace(/(?<!\p{L})(c[oó]digo|codice)(?!\p{L})/giu, "code")
     .replace(/kennwort|passwort|mot de passe|contrase[nñ]a/giu, "password")
-    .replace(/(?<!\p{L})(t[uü]r|porte|puerta|porta|portail|cancello|garagentor|serrure|cerradura)(?!\p{L})/giu, "door")
+    .replace(/(?<!\p{L})((haus|garagen)?t[uü]r|porte|puerta|porta|portail|cancello|garagentor|serrure|cerradura)(?!\p{L})/giu, "door")
+    .replace(/(?<!\p{L})f[uü]r(?!\p{L})/giu, "for")
+    .replace(/(?<!\p{L})schl[uü]ssel(?!\p{L})/giu, "key")
     .replace(/(?<=\s)(ist|lautet|est|es|è)(?=\s)/giu, "is");
 const matches = (pattern: RegExp, text: string): boolean =>
   [text, words(text)].some((form) => pattern.test(form) || pattern.test(english(form)));
@@ -58,9 +60,10 @@ const OPENS_NOTHING =
 
 /**
  * A value right after the name of a code: "code 4711", "PIN: 1234", "geslo = x", but not
- * "the door code every 180 days". The colon in a time, "22:30", gives nothing.
+ * "the door code every 180 days". Only a colon between digits can be a time, "22:30":
+ * "password:12monkeys" gives a password.
  */
-const NAMED_VALUE = /(code|pin|passw\w*|passcode|passphrase)\W{1,3}(\d[ -]?){3}|[:=](?!\d\d(?!\d))/i;
+const NAMED_VALUE = /(code|pin|passw\w*|passcode|passphrase)\W{1,3}(\d[ -]?){3}|(?<!\d)[:=]|[:=](?!\d\d(?!\d))/i;
 /** A code of any kind given as digits: "the code for the shed is 1234". Error and postal codes are taken out first. */
 const CODE_DIGITS = /(?<![a-z])code\W+(\w+\W+){0,4}?(is|are|was|je|:|=)\s*(\d[ -]?){3}/i;
 /** Something being opened or switched off. */
@@ -79,8 +82,17 @@ const END = String.raw`["')]*\s*([.,;!?]|$|(and|or|but|for|to|in|at|on|when|if|z
 const DIGITS = String.raw`["'(]*\d([ -]?\d){3,7}(?!\d)${END}`;
 /** One word of eight characters or more with a digit in it, as Wi-Fi keys are. */
 const KEY_VALUE = String.raw`["'(]*(?=\S*\d)[\w!@#$%&*+-]{8,}${END}`;
-/** Values given without the word code, PIN or password. */
+/** The same without an end, for a value that comes first. */
+const FIRST_DIGITS = String.raw`(?<![\w.,:-])\d([ -]?\d){3,7}`;
+/** Other ways of giving a value, most of them without the word code, PIN or password. */
 const UNNAMED = [
+  // "Set the alarm code to 4711", "changed the Wi-Fi password to hunter2"
+  String.raw`(code|(?<![a-z])pin(?![a-z]))\s+(\w+\s+){0,3}?(to|na)\s+${DIGITS}`,
+  String.raw`passw\w*\s+(to|na)\s+(?=\S*\d)\S{4,}`,
+  // "4711 is the front door code", "4711 opens the front door", "use 4711 to open the gate"
+  String.raw`${FIRST_DIGITS}\s+(is|je)\s+(\w+\s+){0,3}?(code|pin|passw\w*)(?![a-z])`,
+  String.raw`${FIRST_DIGITS}\s+(opens|unlocks|disarms|odpre|odklene)(?![a-z])`,
+  String.raw`\b(use|enter|type|press|key in|punch in|dial)(s|es|ed|ing)?\s+${FIRST_DIGITS}\s+to\s+(open|unlock|disarm)`,
   // "The alarm is 4711", "alarm je 4711", but not "the door sensor threshold is 1500"
   `${GUARD}\\s+((panel|keypad|system)\\s+)?(is|are|je|so)\\s+${DIGITS}`,
   // "The gate opens with 2580", "disarm it with 4711"

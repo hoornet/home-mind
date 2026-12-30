@@ -429,6 +429,13 @@ describe("ShodhMemoryStore", () => {
       expect(facts.length).toBeLessThanOrEqual(2);
     });
 
+    it("reads everything only when asked to", async () => {
+      mockFetch.mockResolvedValue({ ok: true, json: async () => ({ memories: [], count: 0 }) });
+      await store.getFacts("user-1");
+      await store.getFacts("user-1", true);
+      expect(mockFetch.mock.calls.map((c) => JSON.parse(c[1].body as string).limit)).toEqual([100, 10_000]);
+    });
+
     it("leaves out codes and passwords, also when it counts and reinforces", async () => {
       const memory = (id: string, content: string) => ({
         id, experience: { content, memory_type: "Context", tags: [] }, importance: 0.5, created_at: "2026-01-25T10:00:00Z",

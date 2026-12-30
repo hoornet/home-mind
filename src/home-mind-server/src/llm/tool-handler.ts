@@ -15,6 +15,7 @@ import {
   type FactGroup,
   type ResolutionResult,
   MATCH_THRESHOLD,
+  SUGGESTION_THRESHOLD,
 } from "../memory/fact-resolution.js";
 import {
   type Turn,
@@ -90,22 +91,20 @@ function alreadyGoneResult(
 
 /** The confirmation gate's identity for the saved codes. No letters or digits, so it is never similar to a request. */
 const SAVED_CODES = "***";
+/** The query that forgets them, once the user has agreed to all of them. Any other query about a code only asks. */
+const ALL_CODES = "all saved codes";
 
 /**
  * What a forget request is about. Codes and passwords that an earlier version
  * saved are one thing to forget, all together: the assistant doesn't use them,
  * and since it never sees them, neither it nor the user could tell which is
- * meant. They come first when the request names a code or is closest to one,
- * unless it is the exact text of another memory. `codes` is empty when the
- * request is not about them.
+ * meant. Another memory that fits at least as well comes first. `codes` is empty
+ * when the request is not about them.
  */
 function resolveForget(query: string, facts: Fact[]): { resolution: ResolutionResult; codes: Fact[] } {
   const codes = facts.filter((f) => givesSecret(f.content));
-  const visible = resolveForgetQuery(query, facts.filter((f) => !givesSecret(f.content)));
-  const exact = visible.status === "match" && visible.group.normalized === normalizeFactContent(query);
-  if (codes.length === 0 || exact || !(namesCode(query) || closestIsCode(query, facts))) {
-    return { resolution: visible, codes: [] };
-  }
+  const resolution = resolveForgetQuery(query, facts.filter((f) => !givesSecret(f.content)));
+  if (codes.length === 0 || !isAboutCodes(query, codes, resolution)) return { resolution, codes: [] };
   const group: FactGroup = {
     content: codes.length === 1 ? "1 saved code or password" : `${codes.length} saved codes or passwords`,
     normalized: SAVED_CODES,
@@ -114,14 +113,20 @@ function resolveForget(query: string, facts: Fact[]): { resolution: ResolutionRe
   return { resolution: { status: "match", group }, codes };
 }
 
-function closestIsCode(query: string, facts: Fact[]): boolean {
-  const found = resolveForgetQuery(query, facts);
-  const closest =
-    found.status === "match" ? found.group.content
-    : found.status === "ambiguous" ? found.candidates[0].content
-    : found.suggestions[0];
-  return closest !== undefined && givesSecret(closest);
+function isAboutCodes(query: string, codes: Fact[], other: ResolutionResult): boolean {
+  if (normalizeFactContent(query) === ALL_CODES) return true;
+  // Compared without the values: a right guess must not fit better than a wrong one.
+  const nearest = Math.max(...codes.map((f) => contentSimilarity(withoutValues(query), withoutValues(f.content))));
+  const best =
+    other.status === "match" ? other.group.content
+    : other.status === "ambiguous" ? other.candidates[0].content
+    : other.suggestions[0];
+  const otherFits = best === undefined ? 0 : contentSimilarity(query, best);
+  if (other.status !== "none" && otherFits >= nearest) return false;
+  return namesCode(query) || (nearest >= SUGGESTION_THRESHOLD && nearest > otherFits);
 }
+
+const withoutValues = (text: string): string => text.replace(/\S*\d\S*/g, " ");
 
 /**
  * Normalize a timestamp to ensure it has timezone info.
@@ -209,7 +214,7 @@ export async function handleToolCall(
         }
 
         if (ctx.conversationId && ctx.turnId) noteRequest(ctx.conversationId, { ...ctx, turnId: ctx.turnId });
-        const facts = await ctx.memory.getFacts(ctx.userId);
+        const facts = await ctx.memory.getFacts(ctx.userId, true);
 
         // Was the memory we already previewed removed in the meantime? Then
         // this call is the user confirming something that has already happened.
@@ -265,13 +270,22 @@ export async function handleToolCall(
           break;
         }
 
-        if (!isConfirmed(conversationId, ctx.userId, group.normalized, { ...ctx, turnId })) {
-          recordPreview(conversationId, ctx.userId, group.normalized, { ...ctx, turnId });
+        // "No, only the alarm code" makes the model call again as well, so for the codes a later
+        // call is not enough: it has to be the one for all of them.
+        const forAll = codes.length === 0 || normalizeFactContent(query) === ALL_CODES;
+        if (!forAll || !isConfirmed(conversationId, ctx.userId, group.normalized, { ...ctx, turnId })) {
+          // An open question stays open, so that a yes the model has just heard counts in this turn.
+          const asked = !forAll && pendingIdentities(conversationId, ctx.userId).includes(group.normalized);
+          if (!asked) recordPreview(conversationId, ctx.userId, group.normalized, { ...ctx, turnId });
           result = {
             confirmation_required: true,
             memory_to_forget: group.content,
             message: codes.length > 0
-              ? 'This is a PREVIEW — NOTHING has been forgotten yet (this is expected, not an error, so do NOT retry or reword in this turn). An earlier version saved these. You are NEVER shown their text or what they are for, so do NOT guess, and do NOT claim that the one the user means is among them. Tell the user how many saved codes or passwords there are, that you do not use them or read them out, and that they can only be forgotten all together. Ask whether to forget them all. Then STOP. After they say yes in their NEXT message, call forget_memory again with the same "query" as now. Never tell the user they are forgotten until a call returns "success": true.'
+              ? "This is a PREVIEW — NOTHING has been forgotten yet (this is expected, not an error). An earlier version saved these. You are NEVER shown their text or what they are for, so do NOT guess, and do NOT claim that the one the user means is among them. " +
+                (asked
+                  ? `You have asked about them before. ONLY if the message you are answering agrees to forget them ALL, call forget_memory now with the query "${ALL_CODES}". Otherwise: `
+                  : "") +
+                `Tell the user how many saved codes or passwords there are, that you do not use them or read them out, that they can only be forgotten all together, and that a few may be other memories with a number in them, which the user can tell you again. Ask whether to forget them ALL. Then STOP. Only after they agree to that in their NEXT message, call forget_memory with the query "${ALL_CODES}". If they say no, or want only one of them gone, do NOT call it again: everything stays as it is. Never tell the user they are forgotten until a call returns "success": true.`
               : 'This is a PREVIEW — NOTHING has been forgotten yet (this is expected, not an error, so do NOT retry or reword in this turn). Tell the user you will forget exactly this memory, quoting "memory_to_forget" word for word, and ask them to confirm. Then STOP. After they say yes in their NEXT message, call forget_memory again with "query" set to that exact text to actually forget it. Never tell the user a memory is forgotten until a call returns "success": true.',
           };
           break;

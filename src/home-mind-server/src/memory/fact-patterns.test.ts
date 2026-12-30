@@ -134,6 +134,21 @@ describe("codes and passwords", () => {
       "El código de la puerta es 4711",
       "La contraseña del wifi es hunter2",
       "Il codice della porta è 4711",
+      "The Wi-Fi password:12monkeys",
+      "The Wi-Fi password=42elephants",
+      "Wifi geslo:12opic",
+      "The alarm code:15",
+      "The Wi-Fi password for floor 2: elephant",
+      "User set the alarm code to 4711",
+      "User changed the Wi-Fi password to hunter2",
+      "4711 is the front door code",
+      "4711 opens the front door",
+      "Use 4711 to open the gate",
+      "The pin is set to 9876 for the alarm",
+      "Koda alarma je spremenjena na 4711",
+      "Der Code für die Haustür ist 4711",
+      "Haustürcode 4711",
+      "Der WLAN-Schlüssel ist hunter2x9",
     ]) {
       expect(matchesGarbagePattern(content, 0.9), content).toBe("a code or password");
     }
@@ -190,6 +205,14 @@ describe("codes and passwords", () => {
       "La porte est bleue",
       "The front door has a keypad code and the alarm arms at 22:30",
       "The gate has a keypad code; quiet hours are 22:00 to 06:00",
+      "The door code changes at 22:30",
+      "User changed the postal code to 1000",
+      "1000 is the postal code",
+      "2019 is the year the family moved in",
+      "User wants to change the Wi-Fi password to something longer",
+      "Der Haustürschlüssel ist unter der Matte",
+      "At 1000 lux the blinds open",
+      "The meeting is in room 2041 to open the talk",
     ]) {
       expect(matchesGarbagePattern(content, 0.9), content).toBeNull();
     }

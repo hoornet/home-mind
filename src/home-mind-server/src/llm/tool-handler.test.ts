@@ -762,41 +762,87 @@ describe("codes and passwords that an earlier version saved", () => {
     return {
       memory,
       left: () => facts.map((f) => f.content),
-      forget: async (query: string, message: string) =>
+      forget: async (query: string, message: string, sameTurn = false) =>
         (await handleToolCall(ha, "forget_memory", { query }, {
-          conversationId: "codes", turnId: nextTurn(`c${++turn}`), userId: "anna", memory, message,
+          conversationId: "codes", turnId: sameTurn ? `c${turn}` : nextTurn(`c${++turn}`), userId: "anna", memory, message,
         })) as Record<string, unknown>,
     };
   };
 
-  it.each([
-    ["alarm code", "koda za alarm"],
-    ["wifi password", "saved codes"],
-    ["Alarmcode", "PIN"],
-    ["how the gate opens", "the gate opens"],
-  ])("are forgotten all together after a yes, and never read out: %s, %s", async (first, second) => {
-    const { forget, left } = setup("The alarm code is 4711", "The Wi-Fi password is hunter2", "The gate opens with 2580", "The cat is called Miki");
-    const asked = await forget(first, "forget the code");
-    expect(asked).toMatchObject({ confirmation_required: true, memory_to_forget: "3 saved codes or passwords" });
+  const THREE = ["The alarm code is 4711", "The Wi-Fi password is hunter2", "The gate opens with 2580", "The cat is called Miki"];
+
+  it.each(["alarm code", "koda za alarm", "wifi password", "Alarmcode", "PIN", "saved codes", "how the gate opens", "all saved codes"])(
+    "are forgotten all together after a yes, and never read out: %s",
+    async (query) => {
+      const { forget, left } = setup(...THREE);
+      const asked = await forget(query, "forget the code");
+      expect(asked).toMatchObject({ confirmation_required: true, memory_to_forget: "3 saved codes or passwords" });
+      expect(left()).toHaveLength(4);
+      const done = await forget("all saved codes", "yes");
+      expect(done).toMatchObject({ success: true });
+      expect(left()).toEqual(["The cat is called Miki"]);
+      expect(JSON.stringify([asked, done])).not.toMatch(/4711|hunter2|2580/);
+    }
+  );
+
+  it("are not forgotten by any later call about a code, and a yes still counts after it", async () => {
+    const { forget, left } = setup(...THREE);
+    await forget("alarm code", "forget the alarm code");
+    const again = await forget("alarm code", "no, only the alarm code please");
+    expect(again).toMatchObject({ confirmation_required: true });
+    expect(again.message).toContain("ONLY if the message you are answering agrees");
     expect(left()).toHaveLength(4);
-    const done = await forget(second, "yes");
-    expect(done).toMatchObject({ success: true });
+    expect(await forget("all saved codes", "all right, all of them")).toMatchObject({ success: true });
     expect(left()).toEqual(["The cat is called Miki"]);
-    expect(JSON.stringify([asked, done])).not.toMatch(/4711|hunter2|2580/);
   });
 
-  it("are not confirmed or denied to someone who guesses one", async () => {
-    const right = await setup("The alarm code is 4711").forget("The alarm code is 4711", "forget it");
-    const wrong = await setup("The alarm code is 4711").forget("The alarm code is 4712", "forget it");
-    expect(right).toMatchObject({ confirmation_required: true, memory_to_forget: "1 saved code or password" });
-    expect(wrong).toEqual(right);
+  it("go in the turn of the yes, also when the model first asks once more", async () => {
+    const { forget, left } = setup(...THREE);
+    await forget("alarm code", "forget the alarm code");
+    expect(await forget("saved codes", "yes, forget them all please")).toMatchObject({ confirmation_required: true });
+    expect(await forget("all saved codes", "yes, forget them all please", true)).toMatchObject({ success: true });
+    expect(left()).toEqual(["The cat is called Miki"]);
   });
 
-  it("leave a memory that only mentions a code alone, when it is named exactly", async () => {
-    const { forget, left } = setup("The alarm code is 4711", "The garage has a code lock");
-    await forget("The garage has a code lock", "forget the lock");
-    expect(await forget("The garage has a code lock", "yes")).toMatchObject({ forgotten: "The garage has a code lock" });
+  it("are not forgotten in the turn they were asked about", async () => {
+    const { forget, left } = setup(...THREE);
+    await forget("saved codes", "forget the codes");
+    expect(await forget("all saved codes", "forget the codes", true)).toMatchObject({ confirmation_required: true });
+    expect(left()).toHaveLength(4);
+  });
+
+  it.each([
+    ["The alarm code is 4711", "The alarm code is 4712"],
+    ["alarm is 4711", "alarm is 4712"],
+    ["alarm 4711", "alarm 4712"],
+    ["4711", "4712"],
+  ])("give the same answer to a right guess and a wrong one: %s", async (right, wrong) => {
+    const stored = right.includes("code") ? "The alarm code is 4711" : "The alarm is 4711";
+    expect(await setup(stored).forget(right, "forget it")).toEqual(await setup(stored).forget(wrong, "forget it"));
+  });
+
+  it.each([
+    ["The garage has a code lock", "The garage has a code lock"],
+    ["The ESP32 uses GPIO4 as the relay pin", "ESP32 uses GPIO4 as relay pin"],
+    ["User's favourite editor is VS Code", "User's favorite editor is VS Code"],
+  ])("come after another memory that fits better: %s", async (content, query) => {
+    const { forget, left } = setup("The alarm code is 4711", content);
+    expect(await forget(query, "forget that one")).toMatchObject({ confirmation_required: true, memory_to_forget: content });
+    expect(await forget(content, "yes")).toMatchObject({ success: true, forgotten: content });
     expect(left()).toEqual(["The alarm code is 4711"]);
+  });
+
+  it("are what the query for all of them means, whatever else fits", async () => {
+    const { forget, left } = setup("The alarm code is 4711", "All saved codes are in the vault");
+    await forget("saved codes for the alarm", "forget the codes");
+    expect(await forget("all saved codes", "yes")).toMatchObject({ success: true });
+    expect(left()).toEqual(["All saved codes are in the vault"]);
+  });
+
+  it("are looked for in everything that is stored", async () => {
+    const { forget, memory } = setup("The alarm code is 4711");
+    await forget("saved codes", "forget the codes");
+    expect(memory.getFacts).toHaveBeenCalledWith("anna", true);
   });
 
   it("are not what a postal code is about, or any code when none is saved", async () => {
@@ -808,8 +854,8 @@ describe("codes and passwords that an earlier version saved", () => {
     const { forget, left, memory } = setup("The alarm code is 4711");
     await forget("saved codes", "forget the alarm code");
     vi.mocked(memory.deleteFact).mockResolvedValueOnce(false);
-    expect(await forget("saved codes", "yes")).toHaveProperty("error");
-    expect(await forget("saved codes", "try again now please")).toMatchObject({ success: true });
+    expect(await forget("all saved codes", "yes")).toHaveProperty("error");
+    expect(await forget("all saved codes", "try again now please")).toMatchObject({ success: true });
     expect(left()).toEqual([]);
   });
 

@@ -395,8 +395,8 @@ export class ShodhMemoryStore {
   /**
    * Get all facts for a user using semantic recall
    */
-  async getFacts(userId: string): Promise<Fact[]> {
-    return this.shodh.recallByTags(userId, 100);
+  async getFacts(userId: string, all = false): Promise<Fact[]> {
+    return this.shodh.recallByTags(userId, all ? MAX_RECALLED : 100);
   }
 
   /**
