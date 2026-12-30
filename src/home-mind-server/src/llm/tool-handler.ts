@@ -15,7 +15,6 @@ import {
   type FactGroup,
   type ResolutionResult,
   MATCH_THRESHOLD,
-  SUGGESTION_THRESHOLD,
 } from "../memory/fact-resolution.js";
 import {
   type Turn,
@@ -98,13 +97,12 @@ const ALL_CODES = "all saved codes";
  * What a forget request is about. Codes and passwords that an earlier version
  * saved are one thing to forget, all together: the assistant doesn't use them,
  * and since it never sees them, neither it nor the user could tell which is
- * meant. Another memory that fits at least as well comes first. `codes` is empty
- * when the request is not about them.
+ * meant. `codes` is empty when the request is not about them.
  */
 function resolveForget(query: string, facts: Fact[]): { resolution: ResolutionResult; codes: Fact[] } {
   const codes = facts.filter((f) => givesSecret(f.content));
   const resolution = resolveForgetQuery(query, facts.filter((f) => !givesSecret(f.content)));
-  if (codes.length === 0 || !isAboutCodes(query, codes, resolution)) return { resolution, codes: [] };
+  if (codes.length === 0 || !isAboutCodes(query, resolution)) return { resolution, codes: [] };
   const group: FactGroup = {
     content: codes.length === 1 ? "1 saved code or password" : `${codes.length} saved codes or passwords`,
     normalized: SAVED_CODES,
@@ -113,20 +111,20 @@ function resolveForget(query: string, facts: Fact[]): { resolution: ResolutionRe
   return { resolution: { status: "match", group }, codes };
 }
 
-function isAboutCodes(query: string, codes: Fact[], other: ResolutionResult): boolean {
-  if (normalizeFactContent(query) === ALL_CODES) return true;
-  // Compared without the values: a right guess must not fit better than a wrong one.
-  const nearest = Math.max(...codes.map((f) => contentSimilarity(withoutValues(query), withoutValues(f.content))));
-  const best =
-    other.status === "match" ? other.group.content
-    : other.status === "ambiguous" ? other.candidates[0].content
-    : other.suggestions[0];
-  const otherFits = best === undefined ? 0 : contentSimilarity(query, best);
-  if (other.status !== "none" && otherFits >= nearest) return false;
-  return namesCode(query) || (nearest >= SUGGESTION_THRESHOLD && nearest > otherFits);
+/**
+ * Decided by the request and the other memories alone. Comparing the request
+ * with the codes themselves would answer a right guess differently from a wrong one.
+ */
+function isAboutCodes(query: string, other: ResolutionResult): boolean {
+  if (normalizeFactContent(query) === ALL_CODES || givesSecret(query)) return true;
+  if (!namesCode(query)) return false;
+  // "The garage has a code lock" names one too, and is what was asked for.
+  const fits =
+    other.status === "match" ? [other.group]
+    : other.status === "ambiguous" ? other.candidates
+    : [];
+  return !fits.some((memory) => namesCode(memory.content));
 }
-
-const withoutValues = (text: string): string => text.replace(/\S*\d\S*/g, " ");
 
 /**
  * Normalize a timestamp to ensure it has timezone info.
@@ -235,7 +233,9 @@ export async function handleToolCall(
               "No remembered fact matches that. NOTHING was deleted. Do NOT retry with reworded guesses. If the user was trying to change YOUR name or personality, that is not a stored memory and never will be — tell them it is set in the custom system prompt for this integration. If exactly one of 'suggestions' is clearly what they mean, call again with that suggestion's exact text (it will still only preview). Otherwise tell them you don't have that memory — never delete something merely similar." +
               (facts.some((f) => givesSecret(f.content))
                 ? " If they mean a code or password: an earlier version saved some, which you are never shown, so NEVER say that none is saved. Call again with the query 'saved codes' for those."
-                : ""),
+                : namesCode(query)
+                  ? " No saved code or password is left. If you told the user earlier that they were forgotten, that was RIGHT: do NOT take it back."
+                  : ""),
           };
           break;
         }

@@ -771,7 +771,7 @@ describe("codes and passwords that an earlier version saved", () => {
 
   const THREE = ["The alarm code is 4711", "The Wi-Fi password is hunter2", "The gate opens with 2580", "The cat is called Miki"];
 
-  it.each(["alarm code", "koda za alarm", "wifi password", "Alarmcode", "PIN", "saved codes", "how the gate opens", "all saved codes"])(
+  it.each(["alarm code", "koda za alarm", "wifi password", "Alarmcode", "PIN", "saved codes", "The gate opens with 1234", "all saved codes"])(
     "are forgotten all together after a yes, and never read out: %s",
     async (query) => {
       const { forget, left } = setup(...THREE);
@@ -816,9 +816,18 @@ describe("codes and passwords that an earlier version saved", () => {
     ["alarm is 4711", "alarm is 4712"],
     ["alarm 4711", "alarm 4712"],
     ["4711", "4712"],
+    ["is elephant", "is giraffe"],
+    ["The Wi-Fi password is elephant", "The Wi-Fi password is giraffe"],
+    ["password elephant green", "password giraffe green"],
   ])("give the same answer to a right guess and a wrong one: %s", async (right, wrong) => {
-    const stored = right.includes("code") ? "The alarm code is 4711" : "The alarm is 4711";
-    expect(await setup(stored).forget(right, "forget it")).toEqual(await setup(stored).forget(wrong, "forget it"));
+    const stored = right.includes("code") ? "The alarm code is 4711" : right.includes("4711") ? "The alarm is 4711" : "The Wi-Fi password is elephant";
+    const others = ["The front door is green", "The garage has a code lock"];
+    expect(await setup(stored, ...others).forget(right, "forget it")).toEqual(await setup(stored, ...others).forget(wrong, "forget it"));
+  });
+
+  it.each(["code for the front door", "The front door code is 1234"])("come before a memory that names none: %s", async (query) => {
+    const asked = await setup("The front door code is 4711", "The front door is green").forget(query, "forget it");
+    expect(asked).toMatchObject({ memory_to_forget: "1 saved code or password" });
   });
 
   it.each([
@@ -847,7 +856,8 @@ describe("codes and passwords that an earlier version saved", () => {
 
   it("are not what a postal code is about, or any code when none is saved", async () => {
     expect(await setup("The alarm code is 4711").forget("postal code", "forget the postal code")).toMatchObject({ no_match: true });
-    expect(await setup("The cat is called Miki").forget("alarm code", "forget the alarm code")).toMatchObject({ no_match: true });
+    const none = await setup("The cat is called Miki").forget("alarm code", "forget the alarm code");
+    expect(none).toMatchObject({ no_match: true, message: expect.stringContaining("No saved code or password is left") });
   });
 
   it("stay offered after a deletion failed", async () => {
