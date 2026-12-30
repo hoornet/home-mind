@@ -101,8 +101,8 @@ const ALL_CODES = "all saved codes";
  */
 function resolveForget(query: string, facts: Fact[]): { resolution: ResolutionResult; codes: Fact[] } {
   const codes = facts.filter((f) => givesSecret(f.content));
-  const resolution = resolveForgetQuery(query, facts.filter((f) => !givesSecret(f.content)));
-  if (codes.length === 0 || !isAboutCodes(query, resolution)) return { resolution, codes: [] };
+  const others = facts.filter((f) => !givesSecret(f.content));
+  if (codes.length === 0 || !isAboutCodes(query, others)) return { resolution: resolveForgetQuery(query, others), codes: [] };
   const group: FactGroup = {
     content: codes.length === 1 ? "1 saved code or password" : `${codes.length} saved codes or passwords`,
     normalized: SAVED_CODES,
@@ -112,18 +112,13 @@ function resolveForget(query: string, facts: Fact[]): { resolution: ResolutionRe
 }
 
 /**
- * Decided by the request and the other memories alone. Comparing the request
- * with the codes themselves would answer a right guess differently from a wrong one.
+ * Decided by the request alone, unless it is the text of a memory the assistant
+ * does see ("The garage has a code lock"). Comparing the request with the codes
+ * themselves would answer a right guess differently from a wrong one.
  */
-function isAboutCodes(query: string, other: ResolutionResult): boolean {
-  if (normalizeFactContent(query) === ALL_CODES || givesSecret(query)) return true;
-  if (!namesCode(query)) return false;
-  // "The garage has a code lock" names one too, and is what was asked for.
-  const fits =
-    other.status === "match" ? [other.group]
-    : other.status === "ambiguous" ? other.candidates
-    : [];
-  return !fits.some((memory) => namesCode(memory.content));
+function isAboutCodes(query: string, others: Fact[]): boolean {
+  const text = normalizeFactContent(query);
+  return (givesSecret(query) || namesCode(query)) && !others.some((f) => normalizeFactContent(f.content) === text);
 }
 
 /**
@@ -281,7 +276,7 @@ export async function handleToolCall(
             confirmation_required: true,
             memory_to_forget: group.content,
             message: codes.length > 0
-              ? "This is a PREVIEW — NOTHING has been forgotten yet (this is expected, not an error). An earlier version saved these. You are NEVER shown their text or what they are for, so do NOT guess, and do NOT claim that the one the user means is among them. " +
+              ? "This is a PREVIEW — NOTHING has been forgotten yet (this is expected, not an error). An earlier version saved these. You are NEVER shown their text or what they are for, so do NOT guess, and do NOT claim that the one the user means is among them. Only if the user asked about something else than a code, PIN or password, call forget_memory again with the exact text of that memory instead. " +
                 (asked
                   ? `You have asked about them before. ONLY if the message you are answering agrees to forget them ALL, call forget_memory now with the query "${ALL_CODES}". Otherwise: `
                   : "") +

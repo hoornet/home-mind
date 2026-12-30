@@ -825,16 +825,17 @@ describe("codes and passwords that an earlier version saved", () => {
     expect(await setup(stored, ...others).forget(right, "forget it")).toEqual(await setup(stored, ...others).forget(wrong, "forget it"));
   });
 
-  it.each(["code for the front door", "The front door code is 1234"])("come before a memory that names none: %s", async (query) => {
-    const asked = await setup("The front door code is 4711", "The front door is green").forget(query, "forget it");
+  it.each(["code for the front door", "the front door code", "The front door code is 1234"])("come before a memory that is only similar: %s", async (query) => {
+    const others = ["The front door is green", "The front door has a code lock"];
+    const asked = await setup("The front door code is 4711", ...others).forget(query, "forget it");
     expect(asked).toMatchObject({ memory_to_forget: "1 saved code or password" });
   });
 
   it.each([
     ["The garage has a code lock", "The garage has a code lock"],
-    ["The ESP32 uses GPIO4 as the relay pin", "ESP32 uses GPIO4 as relay pin"],
-    ["User's favourite editor is VS Code", "User's favorite editor is VS Code"],
-  ])("come after another memory that fits better: %s", async (content, query) => {
+    ["The ESP32 uses GPIO4 as the relay pin", "the ESP32 uses GPIO4 as the relay pin."],
+    ["The front door is green", "front door green"],
+  ])("come after another memory that is named: %s", async (content, query) => {
     const { forget, left } = setup("The alarm code is 4711", content);
     expect(await forget(query, "forget that one")).toMatchObject({ confirmation_required: true, memory_to_forget: content });
     expect(await forget(content, "yes")).toMatchObject({ success: true, forgotten: content });
