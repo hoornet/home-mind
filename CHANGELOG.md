@@ -8,6 +8,7 @@ All notable changes to Home Mind are documented here.
 - **Home Mind no longer uses door, alarm or Wi-Fi codes, PINs or passwords that an earlier version saved.** Since 0.22.11 it doesn't save them any more; now it also leaves out the ones it still has. If you had it tell guests the Wi-Fi password, it won't do that any longer.
 - **To remove the old ones, say "forget the saved codes".** Home Mind tells you how many there are, without reading them out, and forgets them all together once you agree. Everyone has a memory of their own in the app and all voice satellites share one, so ask in both places.
 - **Home Mind recognises more ways of giving a code**, also without the word code or password. It goes by how something is said, so if you ever told it a code in other words or in another language, ask it what it remembers and have it forget it.
+- A few other memories with a number in them may be taken for a code, and are left out and forgotten along with the rest. If Home Mind no longer knows something like that, please tell it again in other words. It mentions this too before it forgets anything.
 - `POST /api/memory/:userId/facts` answers 422 for a code or password.
 - On 14 January 2027 OpenAI ends `gpt-4o`, `gpt-4.1`, `gpt-4.1-mini` and `gpt-4o-mini`, which was the example in `.env.example`. If you use one of them, please pick another model before then, such as `gpt-6-luna` with `REASONING_EFFORT=none`.
 

@@ -106,9 +106,11 @@ That is why Home Mind doesn't save door, alarm or Wi-Fi codes, PINs or passwords
 to its memory, also when you ask it to, and doesn't use the ones that versions
 before 0.22.11 saved. To remove the old ones, say "forget the saved codes", in the
 app or at a satellite, wherever you told it. It says how many there are, without
-reading them out, and forgets them all together once you agree. It recognises
-codes by how they are said, so if one ever slips through, ask Home Mind what it
-remembers and have it forget it. Error codes are remembered as usual.
+reading them out, and forgets them all together once you agree to that. It
+recognises codes by how they are said, so if one ever slips through, ask Home
+Mind what it remembers and have it forget it. The other way round, a few memories
+with a number in them may be taken for a code and go with the rest; please tell
+it those again in other words. Error codes are remembered as usual.
 
 ## Migrating from Docker Compose
 
